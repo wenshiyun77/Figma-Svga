@@ -79,6 +79,11 @@
 .feature-permissions #permissionsGroups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
 .feature-permissions .permissions-group{border:1px solid rgba(167,139,250,.2);border-radius:14px;background:rgba(139,92,246,.035);overflow:hidden}
 .feature-permissions .permissions-group h2{font-size:15px;margin:0;padding:17px 20px;background:rgba(139,92,246,.08);border-bottom:1px solid rgba(167,139,250,.15)}
+.feature-permissions .permissions-subgroup+.permissions-subgroup{border-top:1px solid rgba(167,139,250,.15)}
+.feature-permissions .permissions-subgroup h3{font-size:13px;margin:0;padding:12px 20px 5px;color:#d2c7ec}
+.feature-permissions .permissions-subgroup h3~.permissions-row{padding-left:30px}
+.feature-permissions .permissions-fixed{font-size:12px;color:#b7c0cd;text-align:right}
+.feature-permissions .permissions-fixed.is-locked{color:#d4bcff}
 .feature-permissions .permissions-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid rgba(167,139,250,.09)}
 .feature-permissions .permissions-row:last-child{border-bottom:0}
 .feature-permissions .permissions-row.is-dirty{box-shadow:inset 3px 0 #a78bfa;background:rgba(139,92,246,.06)}
