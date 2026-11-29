@@ -1,6 +1,6 @@
 import { renderFeedbackInbox } from './feedback-inline.mjs?v=20261119-feedback-badge';
 import { renderProBenefits } from './pro-benefits.mjs?v=20261019-configurable-days';
-import { renderFeaturePermissions } from './feature-permissions.mjs?v=20261129-structure';
+import { renderFeaturePermissions } from './feature-permissions.mjs?v=20261130-editable';
 import { displacementFrameCount } from './displacement-frame-count.mjs';
 const ADMIN_BUILD='20261003-v19';
 window.__SVGA_ADMIN_BUILD__=ADMIN_BUILD;

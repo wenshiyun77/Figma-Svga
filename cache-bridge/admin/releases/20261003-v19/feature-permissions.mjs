@@ -1,35 +1,29 @@
-import { normalizeFeaturePolicy, DEFAULT_FEATURE_POLICY } from './feature-permissions.catalog.mjs?v=20261119-lightning';
+import { FEATURE_CATALOG, normalizeFeaturePolicy, DEFAULT_FEATURE_POLICY } from './feature-permissions.catalog.mjs?v=20261130-editable';
 
-// The plugin enforces fixed access for these inspector options. Keep legacy
-// policy keys available to older clients without showing ineffective switches.
-const fixed = (labels, mode = 'free') => labels.map(label => ({label, mode}));
-const editable = (prefix, labels) => Object.entries(labels).map(([key, label]) => ({label, key: prefix + key}));
+const byKey = new Map(FEATURE_CATALOG.map(item => [item.key, item]));
+const rows = (prefix, names) => names.map(name => byKey.get(prefix + name));
+const variants = (label, prefix, names) => ({label, rows:rows(prefix, names)});
 const GROUPS = [
-  { label: '基础动效', rows: fixed(['浮动', '摇摆', '缩放', '旋转', '渐隐']) },
-  { label: '图层动效', sections: [
-    { label: '扫光', rows: [...fixed(['硬切扫光']), ...fixed(['钻石光'], 'pro')] },
-    { label: '发光', rows: [...fixed(['发光1', '图层光源']), ...fixed(['自定义光源'], 'pro')] },
-    { label: '粒子', rows: [...fixed(['飘落', '发射']), ...fixed(['火焰升腾', '波浪游动', '漩涡聚合', '闪烁星星'], 'pro')] },
-    { rows: fixed(['序列帧']) },
-    { label: '置换', rows: [...fixed(['飘扬']), ...fixed(['水波', '毛发飘动'], 'pro')] },
+  { label:'基础动效', rows:rows('motion.', ['float','swing','pulse','spin','fade']) },
+  { label:'图层动效', sections:[
+    variants('扫光','variant.', ['sweep.hard','diamond']),
+    variants('发光','variant.', ['glow','lighting.layer','lighting']),
+    variants('粒子','variant.particle.', ['falling','emission','flame','wave','vortex','sparkle']),
+    { rows:rows('motion.', ['sequence']) },
+    variants('置换','variant.displacement.', ['flutter','waterRipple','fur']),
   ] },
-  { label: '一键宏', rows: [
-    ...editable('motion.', {flash:'闪光', glitch:'故障风', flame:'火焰', lightning:'闪电'}),
-    ...fixed(['爆炸'], 'development'),
-  ] },
-  { label: '导出格式', rows: [
-    ...editable('export.', {svga:'SVGA'}), {label:'序列帧', linkedKey:'export.webp'},
-    ...editable('export.', {webp:'WebP', gif:'GIF', lottie:'Lottie JSON', webm:'WebM', pag:'PAG'}),
-  ] },
+  { label:'一键宏', rows:rows('motion.', ['flash','glitch','flame','lightning','explosion'])
+    .map(row=>row.key==='motion.explosion'?{...row, description:'开发中'}:row) },
+  { label:'导出格式', rows:rows('export.', ['svga','sequence','webp','gif','lottie','webm','pag']) },
 ];
-const EDITABLE_KEYS = new Set(GROUPS.flatMap(group => group.rows || [])
-  .flatMap(row => row.key ? [row.key] : []));
+const EDITABLE_KEYS = new Set(GROUPS.flatMap(group=>group.rows || group.sections.flatMap(section=>section.rows))
+  .map(row=>row.key));
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lockIcon=locked=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${locked?'M7 10V7a5 5 0 0 1 10 0v3':'M7 10V7a5 5 0 0 1 9-3'}"/><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M12 14v4"/></svg>`;
 
 export async function renderFeaturePermissions({root,request,toast,isCurrent}) {
   let baseline={...DEFAULT_FEATURE_POLICY},draft={...baseline},revision=0,loaded=false,busy=false,stale=false,message='',error=false,updatedAt=null;
-  root.innerHTML=`<section class="feature-permissions"><div class="head"><div><h1>权限管理</h1><p class="muted">锁定后仅 PRO 用户可用。带开关的项目可在这里调整。</p></div><button type="button" class="btn secondary" id="permissionsReload">重新加载</button></div><div id="permissionsStatus" class="permissions-status" role="status" aria-live="polite"></div><div id="permissionsGroups"></div><div class="permissions-footer"><span id="permissionsDirty" class="muted"></span><button type="button" class="btn" id="permissionsSave" disabled>保存修改</button></div></section>`;
+  root.innerHTML=`<section class="feature-permissions"><div class="head"><div><h1>权限管理</h1><p class="muted">锁定后仅 PRO 用户可用。</p></div><button type="button" class="btn secondary" id="permissionsReload">重新加载</button></div><div id="permissionsStatus" class="permissions-status" role="status" aria-live="polite"></div><div id="permissionsGroups"></div><div class="permissions-footer"><span id="permissionsDirty" class="muted"></span><button type="button" class="btn" id="permissionsSave" disabled>保存修改</button></div></section>`;
   const el=id=>root.querySelector('#'+id);
   const changes=()=>Object.fromEntries([...EDITABLE_KEYS].filter(key=>draft[key]!==baseline[key]).map(key=>[key,draft[key]]));
   function paint(){
@@ -51,14 +45,12 @@ export async function renderFeaturePermissions({root,request,toast,isCurrent}) {
       }</section>`
     ).join(''):'';
   }
-  function paintRow({key,label,mode,linkedKey}){
-    const locked=(key||linkedKey)?draft[key||linkedKey]==='pro':mode==='pro';
+  function paintRow({key,label,description}){
+    const locked=draft[key]==='pro';
+    const dirty=draft[key]!==baseline[key];
     const status=locked?'仅 PRO':'所有用户';
-    const dirty=key&&draft[key]!==baseline[key];
-    const control=key
-      ? `<button type="button" class="permissions-toggle${locked?' is-locked':''}" data-permission-key="${escape(key)}" aria-pressed="${locked}" aria-label="${escape(label)}：${locked?'已锁定，仅 PRO 用户可用；点击解锁':'已解锁，所有用户可用；点击锁定'}"${busy?' disabled':''}>${lockIcon(locked)}<span>${locked?'锁定':'解锁'} · ${status}</span></button>`
-      : `<span class="permissions-fixed${locked?' is-locked':''}">${mode==='development'?'开发中':linkedKey?`${status} · 与 WebP 共用权限`:status}</span>`;
-    return `<div class="permissions-row${dirty?' is-dirty':''}"><span>${escape(label)}</span>${control}</div>`;
+    const control=`<button type="button" class="permissions-toggle${locked?' is-locked':''}" data-permission-key="${escape(key)}" aria-pressed="${locked}" aria-label="${escape(label)}：${locked?'已锁定，仅 PRO 用户可用；点击解锁':'已解锁，所有用户可用；点击锁定'}"${busy?' disabled':''}>${lockIcon(locked)}<span>${locked?'锁定':'解锁'} · ${status}</span></button>`;
+    return `<div class="permissions-row${dirty?' is-dirty':''}"><span>${escape(label)}${description?` <small>${escape(description)}</small>`:''}</span>${control}</div>`;
   }
   async function load(){
     if(busy||!isCurrent())return;
