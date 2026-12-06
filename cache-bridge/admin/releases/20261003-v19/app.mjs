@@ -1,3 +1,4 @@
+import { renderReferrals } from "./referrals.mjs";
 import { renderFeedbackInbox } from './feedback-inline.mjs?v=20261119-feedback-badge';
 import { renderProBenefits } from './pro-benefits.mjs?v=20261019-configurable-days';
 import { renderFeaturePermissions } from './feature-permissions.mjs?v=20261130-editable';
@@ -10,7 +11,7 @@ const KEY='sb_publishable_SnT1-Gwl82d_P0HCIfS6Tw_2m8Azxd6';
 const FN=BASE+'/functions/v1/plugin-control';
 const STORE='svga-admin-auth-v1';
 const ADMIN_USER={figmaUserId:'1252421179015815869',displayName:'Admin',photoUrl:null,sessionId:0,pluginVersion:'web-admin-v2'};
-let token='',refreshToken='',expiresAt=0,route='users',userMode='online',userSort='default',userSearch='',proOnly=false,official=null,personal=null,displacements=null,materialTab='official',backfillBusy=false,usersLoadSeq=0,pageEpoch=0,previewObserver=null;
+let token='',refreshToken='',expiresAt=0,route=location.hash==='#referrals'?'referrals':'users',userMode='online',userSort='default',userSearch='',proOnly=false,official=null,personal=null,displacements=null,materialTab='official',backfillBusy=false,usersLoadSeq=0,pageEpoch=0,previewObserver=null;
 let selectedCategory='all',categoryEditMode=false,officialLoading=false,uploading=false,userPagingObserver=null,proDialogState=null,proDialogMonths=1;
 const uploadQueue=[];
 const $=s=>document.querySelector(s),app=$('#app'),num=v=>Number(v||0);
@@ -66,8 +67,14 @@ async function refreshFeedbackBadge() {
   }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshFeedbackBadge(); });
-function shell(){app.innerHTML=`<div class="shell"><aside class="side"><div class="side-brand"><span class="side-logo">S</span><div><strong>SVGA 编辑器</strong><small>管理后台</small></div></div><nav class="nav"><button data-route="users">用户数据</button><button data-route="materials">素材管理</button><button data-route="feedback">用户反馈<span id="feedbackBadge" class="feedback-badge" aria-live="polite" hidden></span></button><button data-route="benefits">PRO 福利</button><button data-route="permissions">权限管理</button></nav><button class="btn secondary logout" id="logout">退出登录</button></aside><main class="main" id="page"></main></div>`;document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{route=b.dataset.route;if(route==='feedback')markFeedbackSeen();render()});$('#logout').onclick=()=>{clearInterval(feedbackBadgeTimer);saveSession(null);loginView()};clearInterval(feedbackBadgeTimer);feedbackBadgeTimer=setInterval(refreshFeedbackBadge,30000);void refreshFeedbackBadge();render()}
-function render(){pageEpoch++;if(previewObserver)previewObserver.disconnect();if(userPagingObserver)userPagingObserver.disconnect();document.querySelectorAll('[data-route]').forEach(b=>b.classList.toggle('active',b.dataset.route===route));if(route==='users')usersPage();else if(route==='materials')materialsPage();else if(route==='benefits'){const epoch=pageEpoch;renderProBenefits({root:$('#page'),request,toast,isCurrent:()=>pageEpoch===epoch&&route==='benefits'});}else if(route==='permissions'){const epoch=pageEpoch;renderFeaturePermissions({root:$('#page'),request,toast,isCurrent:()=>pageEpoch===epoch&&route==='permissions'});}else feedbackPage()}
+function shell(){app.innerHTML=`<div class="shell"><aside class="side"><div class="side-brand"><span class="side-logo">S</span><div><strong>SVGA 编辑器</strong><small>管理后台</small></div></div><nav class="nav"><button data-route="users">用户数据</button><button data-route="materials">素材管理</button><button data-route="feedback">用户反馈<span id="feedbackBadge" class="feedback-badge" aria-live="polite" hidden></span></button><button data-route="referrals">邀请活动</button><button data-route="benefits">PRO 福利</button><button data-route="permissions">权限管理</button></nav><button class="btn secondary logout" id="logout">退出登录</button></aside><main class="main" id="page"></main></div>`;document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{route=b.dataset.route;if(route==='feedback')markFeedbackSeen();render()});$('#logout').onclick=()=>{clearInterval(feedbackBadgeTimer);saveSession(null);loginView()};clearInterval(feedbackBadgeTimer);feedbackBadgeTimer=setInterval(refreshFeedbackBadge,30000);void refreshFeedbackBadge();render()}
+function render(){pageEpoch++;if(previewObserver)previewObserver.disconnect();if(userPagingObserver)userPagingObserver.disconnect();document.querySelectorAll('[data-route]').forEach(b=>b.classList.toggle('active',b.dataset.route===route));if(route==='users')usersPage();else if(route==='materials')materialsPage();else if(route==='referrals'){
+  const epoch=pageEpoch;
+  void renderReferrals({
+    root:$('#page'), request, isCurrent:()=>pageEpoch===epoch&&route==='referrals',
+    openUser:id=>{userSearch=id;userMode='history';route='users';render();}
+  });
+}else if(route==='benefits'){const epoch=pageEpoch;renderProBenefits({root:$('#page'),request,toast,isCurrent:()=>pageEpoch===epoch&&route==='benefits'});}else if(route==='permissions'){const epoch=pageEpoch;renderFeaturePermissions({root:$('#page'),request,toast,isCurrent:()=>pageEpoch===epoch&&route==='permissions'});}else feedbackPage()}
 function avatarMarkup(u){if(u.photoUrl)return`<span class="avatar"><img src="${esc(u.photoUrl)}" alt="" loading="lazy" decoding="async"></span>`;return`<span class="avatar">${esc((u.displayName||'?').trim().slice(0,1).toUpperCase()||'?')}</span>`}
 function normalizeAdminSubscription(u){const source=u?.subscription||{};let plan=String(source.plan||'none');if(!['trial','monthly','permanent'].includes(plan)&&u?.features?.lighting)plan='permanent';return{plan,startedAt:source.startedAt||null,expiresAt:source.expiresAt||null,daysRemaining:Number(source.daysRemaining||0)||null}}
 function proMetaMarkup(subscription){if(subscription.plan==='none')return'';const proLabel=subscription.plan==='trial'?'试用中':subscription.plan==='monthly'?'包月PRO':'永久PRO';return`<div class="muted pro-meta" data-pro-meta>PRO 套餐：${esc(proLabel)} · 开通时间 ${bj(subscription.startedAt)}${subscription.plan!=='permanent'?` · 到期时间 ${bj(subscription.expiresAt)} · 剩余 ${num(subscription.daysRemaining)} 天`:''}</div>`}
