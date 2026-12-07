@@ -31,7 +31,6 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
     .ref-admin .ref-options { display:flex; flex-wrap:wrap; gap:8px; margin:0; padding:0; border:0; }
     .ref-admin .ref-options label { display:flex; gap:6px; align-items:center; padding:8px 11px; border:1px solid #35394e; border-radius:8px; font-size:13px; }
     .ref-admin .ref-options label:has(input:checked) { background:#25223a; border-color:#7763bc; }
-    .ref-admin .ref-notice { border-left:3px solid #c59c55; padding:8px 10px; border-radius:4px; background:#2a221b; color:#efd1a0; }
     .ref-admin .ref-amounts { display:flex; gap:16px; flex-wrap:wrap; padding:10px 12px; border-radius:8px; background:#20243a; }
     .ref-admin .ref-amounts span { color:#b8c0d7; font-size:12px; }
     .ref-admin .ref-amounts strong { color:#e4dcff; margin-left:4px; font-size:15px; }
@@ -46,13 +45,14 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
   <div class="ref-admin">
     <header class="ref-hero">
       <div><h1>永久 PRO 邀请活动</h1><p>每人最多邀请 10 名新用户，累计最高抵扣 ¥100。</p></div>
-      <span id="referralActivityState" class="ref-state">正在加载</span>
+      <div class="ref-row">
+        <span id="referralActivityState" class="ref-state">正在加载</span>
+      <button id="referralStart" form="referralSettingsForm" name="intent" value="start" class="btn" hidden>立即开启活动</button>
+      </div>
     </header>
     <form id="referralSettingsForm" class="ref-form" hidden>
       <section class="ref-card" aria-labelledby="referralLaunchTitle">
         <div class="ref-card-head"><h2 id="referralLaunchTitle">开放时间</h2><p>活动开始后首次使用插件的用户，可以绑定一次好友的邀请码。</p></div>
-        <p id="referralOAuthStatus" role="status" class="ref-notice" hidden></p>
-        <label class="ref-toggle"><input name="enabled" type="checkbox"> 开启邀请活动</label>
         <div id="referralLaunchChoices" hidden>
           <fieldset class="ref-options" aria-label="开始方式">
             <label><input name="launch_mode" type="radio" value="now"> 立即开始</label>
@@ -63,7 +63,7 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
         <p id="referralLaunchSummary"></p>
       </section>
       <section class="ref-card" aria-labelledby="referralPricingTitle">
-        <div class="ref-card-head"><h2 id="referralPricingTitle">价格与奖励</h2><p>每有一名好友达标，邀请人获得对应档位的抵扣。首名好友绑定后，该邀请人的三档金额固定。</p></div>
+        <div class="ref-card-head"><h2 id="referralPricingTitle">价格与奖励</h2><p>好友绑定成功后，邀请人立即获得对应档位的抵扣。修改金额后，新绑定按新金额计算。</p></div>
         <label class="ref-field" style="max-width:240px">永久 PRO 原价（元） <input name="base_price_cents" type="number" min="0" max="100000" step=".01" required></label>
         <div class="ref-grid">
           <label class="ref-field">第 1 档 <small>第 1–3 名，每名抵扣（元）</small><input name="tier_one_cents" type="number" min="0" max="100000" step=".01" required></label>
@@ -73,10 +73,6 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
         <div class="ref-amounts">
           <span>最高可抵扣 <strong id="referralEstimateSavings">—</strong></span>
           <span>最低到手价 <strong id="referralEstimatePrice">—</strong></span>
-        </div>
-        <div class="ref-grid">
-          <label class="ref-field">有效活跃天数 <input name="min_active_days" type="number" min="1" max="90" required></label>
-          <label class="ref-field">有效导出次数 <input name="min_exports" type="number" min="1" max="100" required></label>
         </div>
       </section>
       <section class="ref-card" aria-labelledby="referralDecorationTitle">
@@ -90,7 +86,8 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
       </section>
     </form>
     <div class="ref-row ref-actions">
-      <button id="referralSave" form="referralSettingsForm" class="btn" hidden>保存活动设置</button>
+      <button id="referralSave" form="referralSettingsForm" name="intent" value="save" class="btn secondary" hidden>保存活动设置</button>
+      <button id="referralPause" form="referralSettingsForm" name="intent" value="pause" class="btn secondary" formnovalidate hidden>暂停活动</button>
       <p id="referralAdminStatus" role="status"></p>
     </div>
     <section class="ref-card" aria-labelledby="referralLookupTitle">
@@ -107,8 +104,6 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
   const $ = id => root.querySelector("#" + id);
   const field = key => root.querySelector(`[name="${key}"]`);
   const moneyKeys = ["base_price_cents", "tier_one_cents", "tier_two_cents", "tier_three_cents"];
-  const thresholdKeys = ["min_active_days", "min_exports"];
-  const toggles = ["enabled", "decoration_enabled"];
   const draftMoney = () => Object.fromEntries(moneyKeys.map(key => [key, Math.round(Number(field(key).value) * 100)]));
   let savedSettings;
   let referralAdminImage;
@@ -118,12 +113,12 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
     if (referralAdminBusy) return;
     referralAdminBusy = true;
     status.textContent = "";
-    $("referralSave").disabled = true;
+    for (const id of ["referralStart", "referralSave", "referralPause"]) $(id).disabled = true;
     try { if (isCurrent()) await run(); }
     catch (error) { if (isCurrent()) status.textContent = error.message; }
     finally {
       referralAdminBusy = false;
-      if (isCurrent()) $("referralSave").disabled = false;
+      if (isCurrent()) for (const id of ["referralStart", "referralSave", "referralPause"]) $(id).disabled = false;
     }
   };
   const showHat = png => {
@@ -139,48 +134,42 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
   const launchLocked = () => Date.parse(savedSettings.launch_at) <= Date.now();
   const updateLaunchControls = () => {
     if (!savedSettings) return;
-    const enabled = field("enabled").checked;
     const locked = launchLocked();
     const scheduled = selectedMode() === "scheduled";
-    const showChoices = enabled && !locked;
-    $("referralLaunchChoices").hidden = !showChoices;
-    $("referralScheduledField").hidden = !showChoices || !scheduled;
-    field("launch_at").required = showChoices && scheduled;
-    field("launch_at").disabled = !field("launch_at").required;
+    $("referralLaunchChoices").hidden = locked;
+    $("referralScheduledField").hidden = locked || !scheduled;
+    field("launch_at").disabled = locked || !scheduled;
+    $("referralStart").textContent = !locked && scheduled ? "预约开启活动" : "立即开启活动";
     $("referralLaunchSummary").textContent = locked
       ? `开始时间已固定为 ${beijingInput(savedSettings.launch_at).replace("T", " ")}（北京时间）。`
-      : !enabled ? "可先保存奖励设置，准备好后再开启活动。"
-      : scheduled ? "保存后，活动将在选定时间自动开放。"
-      : "保存后立即开放，并以保存时刻作为新用户的起算时间。";
+      : scheduled ? "活动将在选定时间自动开放。"
+      : "立即开启时，以当前时间作为新用户的起算时间。";
   };
-  const updateActivityState = oauthConfigured => {
+  const updateActivityState = () => {
     const scheduled = Date.parse(savedSettings.launch_at) > Date.now();
-    const active = savedSettings.enabled && oauthConfigured && !scheduled;
     const badge = $("referralActivityState");
-    badge.textContent = active ? "进行中" : savedSettings.enabled && oauthConfigured ? "已预约" : "未开启";
-    badge.dataset.tone = active ? "live" : savedSettings.enabled && oauthConfigured ? "scheduled" : "off";
+    badge.textContent = !savedSettings.enabled ? "未开启" : scheduled ? "已预约" : "进行中";
+    badge.dataset.tone = !savedSettings.enabled ? "off" : scheduled ? "scheduled" : "live";
+    $("referralStart").hidden = savedSettings.enabled;
+    $("referralPause").hidden = !savedSettings.enabled;
+    $("referralSave").classList.toggle("secondary", !savedSettings.enabled);
   };
-  const fillReferralSettings = ({ settings, oauthConfigured }) => {
+  const fillReferralSettings = ({ settings }) => {
     if (!isCurrent()) return;
     savedSettings = settings;
     for (const key of moneyKeys) field(key).value = (settings[key] / 100).toFixed(2);
-    for (const key of thresholdKeys) field(key).value = settings[key];
-    for (const key of toggles) field(key).checked = settings[key];
-    field("enabled").disabled = !oauthConfigured && !settings.enabled;
+    field("decoration_enabled").checked = settings.decoration_enabled;
     field("launch_at").value = beijingInput(settings.launch_at);
     root.querySelector(`[name="launch_mode"][value="${settings.launch_at ? "scheduled" : "now"}"]`).checked = true;
     referralAdminImage = undefined;
     $("referralAdminPng").value = "";
     showHat(settings.decoration_png);
-    $("referralOAuthStatus").hidden = oauthConfigured;
-    $("referralOAuthStatus").textContent = "Figma 账号验证尚未接通，活动暂时无法开启。奖励和装饰可以先设置。";
     $("referralSettingsForm").hidden = false;
     $("referralSave").hidden = false;
-    updateActivityState(oauthConfigured);
+    updateActivityState();
     updateLaunchControls();
     syncPrice();
   };
-  field("enabled").addEventListener("change", updateLaunchControls);
   for (const radio of root.querySelectorAll('[name="launch_mode"]')) radio.addEventListener("change", updateLaunchControls);
   for (const key of moneyKeys) field(key).addEventListener("input", syncPrice);
   $("referralOpenUser").addEventListener("click", () => openUser(lookupUserId));
@@ -211,24 +200,30 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
   $("referralSettingsForm").addEventListener("submit", event => {
     event.preventDefault();
     void runReferralAdmin(async () => {
-      const settings = draftMoney();
-      for (const key of thresholdKeys) settings[key] = Number(field(key).value);
-      for (const key of toggles) settings[key] = field(key).checked;
-      settings.launch_at = settings.enabled || launchLocked() ? savedSettings.launch_at : null;
+      const intent = event.submitter?.value || "save";
+      const pausing = intent === "pause";
+      const settings = pausing ? Object.fromEntries(moneyKeys.map(key => [key, savedSettings[key]])) : draftMoney();
+      settings.decoration_enabled = pausing ? savedSettings.decoration_enabled : field("decoration_enabled").checked;
+      settings.enabled = !pausing && (intent === "start" || savedSettings.enabled);
+      settings.launch_at = launchLocked() || settings.enabled ? savedSettings.launch_at : null;
       if (settings.enabled && !launchLocked()) {
         if (selectedMode() === "now") {
-          settings.launch_at = new Date().toISOString();
+          settings.launch_at = null;
         } else {
           const chosen = field("launch_at").value;
-          const scheduled = Date.parse(chosen + "+08:00");
-          if (!Number.isFinite(scheduled) || scheduled <= Date.now()) throw new Error("请选择晚于现在的北京时间。");
-          if (chosen !== beijingInput(savedSettings.launch_at)) settings.launch_at = new Date(scheduled).toISOString();
+          if (!chosen || chosen !== beijingInput(savedSettings.launch_at)) {
+            const scheduled = Date.parse(chosen + "+08:00");
+            if (!Number.isFinite(scheduled) || scheduled <= Date.now()) throw new Error("请选择晚于现在的北京时间。");
+            settings.launch_at = new Date(scheduled).toISOString();
+          }
         }
       }
-      if (referralAdminImage !== undefined) settings.decoration_png = referralAdminImage;
+      if (!pausing && referralAdminImage !== undefined) settings.decoration_png = referralAdminImage;
       fillReferralSettings(await request("admin-referral-save", { settings }));
       if (!isCurrent()) return;
-      $("referralAdminStatus").textContent = "已保存活动设置。";
+      $("referralAdminStatus").textContent = pausing ? "已暂停活动。"
+        : intent === "start" ? (Date.parse(savedSettings.launch_at) > Date.now() ? "已预约开启活动。" : "活动已开启。")
+        : "已保存活动设置。";
     });
   });
   $("referralLookupForm").addEventListener("submit", event => {
@@ -240,7 +235,7 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
       if (!isCurrent()) return;
       lookupUserId = result.figmaUserId;
       $("referralOpenUser").hidden = !result.verifiedName || result.permanent;
-      $("referralLookupResult").textContent = !result.verifiedName ? "该用户尚未验证 Figma 身份。"
+      $("referralLookupResult").textContent = !result.verifiedName ? "该用户还没有参与邀请活动。"
         : result.permanent ? `${result.verifiedName} · 已开通永久 PRO`
           : `${result.verifiedName} · 累计抵扣 ${referralPrice(result.discount)} · 专属优惠价 ${referralPrice(result.price)}`;
     }, $("referralLookupResult"));
