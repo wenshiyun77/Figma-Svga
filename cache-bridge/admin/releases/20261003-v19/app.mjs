@@ -1,4 +1,4 @@
-import { renderReferrals } from "./referrals.mjs?v=20261207-instant-referrals";
+import { renderReferrals } from "./referrals.mjs?v=20261207-compact-referral";
 import { renderFeedbackInbox } from './feedback-inline.mjs?v=20261119-feedback-badge';
 import { renderProBenefits } from './pro-benefits.mjs?v=20261019-configurable-days';
 import { renderFeaturePermissions } from './feature-permissions.mjs?v=20261130-editable';
