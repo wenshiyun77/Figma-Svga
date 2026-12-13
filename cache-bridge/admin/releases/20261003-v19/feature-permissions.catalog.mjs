@@ -1,7 +1,7 @@
 // Canonical feature catalog. Build copies this module to the admin and Edge Function.
 export const FEATURE_CATALOG=Object.freeze([
  ['motion.float','浮动','基础动效','free'],['motion.swing','摇摆','基础动效','free'],['motion.pulse','缩放','基础动效','free'],['motion.spin','旋转','基础动效','free'],['motion.fade','渐隐','基础动效','free'],
- ['motion.sweep','扫光','图层动效','pro'],['motion.glow','发光','图层动效','pro'],['motion.lighting','光照','图层动效','pro'],['motion.particle','粒子','图层动效','pro'],['motion.sequence','序列帧','图层动效','free'],['motion.displacement','置换','图层动效','pro'],['motion.flash','闪光','一键宏','free'],['motion.glitch','故障风','一键宏','free'],['motion.flame','火焰','一键宏','free'],['motion.lightning','闪电','一键宏','free'],['motion.explosion','爆炸','一键宏','free'],
+ ['motion.sweep','扫光','图层动效','pro'],['motion.glow','发光','图层动效','pro'],['motion.lighting','光照','图层动效','pro'],['motion.particle','粒子','图层动效','pro'],['motion.sequence','序列帧','图层动效','free'],['motion.displacement','置换','图层动效','pro'],['motion.bone','骨骼','图层动效','free'],['motion.flash','闪光','一键宏','free'],['motion.glitch','故障风','一键宏','free'],['motion.flame','火焰','一键宏','free'],['motion.lightning','闪电','一键宏','free'],['motion.explosion','爆炸','一键宏','free'],
  ['variant.sweep.hard','硬切扫光','扫光','free'],['variant.diamond','钻石光','扫光','pro'],
  ['variant.glow','发光1','发光','free'],['variant.lighting.layer','图层光源','发光','free'],['variant.lighting','自定义光源','发光','pro'],
  ['variant.particle.falling','飘落','粒子','free'],['variant.particle.emission','发射','粒子','free'],['variant.particle.flame','火焰升腾','粒子','pro'],['variant.particle.wave','波浪游动','粒子','pro'],['variant.particle.vortex','漩涡聚合','粒子','pro'],['variant.particle.sparkle','闪烁星星','粒子','pro'],

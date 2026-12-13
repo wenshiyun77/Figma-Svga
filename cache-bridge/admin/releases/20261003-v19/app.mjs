@@ -6,7 +6,7 @@ document.addEventListener('keydown', e=>{
 import { renderReferrals } from "./referrals.mjs?v=20261213-referral-details";
 import { renderFeedbackInbox } from './feedback-inline.mjs?v=20261119-feedback-badge';
 import { renderProBenefits } from './pro-benefits.mjs?v=20261019-configurable-days';
-import { renderFeaturePermissions } from './feature-permissions.mjs?v=20261130-editable';
+import { renderFeaturePermissions } from './feature-permissions.mjs?v=20261213-bone';
 import { displacementFrameCount } from './displacement-frame-count.mjs';
 const ADMIN_BUILD='20261003-v19';
 window.__SVGA_ADMIN_BUILD__=ADMIN_BUILD;

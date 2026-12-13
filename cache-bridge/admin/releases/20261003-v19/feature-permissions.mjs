@@ -1,4 +1,4 @@
-import { FEATURE_CATALOG, normalizeFeaturePolicy, DEFAULT_FEATURE_POLICY } from './feature-permissions.catalog.mjs?v=20261130-editable';
+import { FEATURE_CATALOG, normalizeFeaturePolicy, DEFAULT_FEATURE_POLICY } from './feature-permissions.catalog.mjs?v=20261213-bone';
 
 const byKey = new Map(FEATURE_CATALOG.map(item => [item.key, item]));
 const rows = (prefix, names) => names.map(name => byKey.get(prefix + name));
@@ -11,6 +11,7 @@ const GROUPS = [
     variants('粒子','variant.particle.', ['falling','emission','flame','wave','vortex','sparkle']),
     { rows:rows('motion.', ['sequence']) },
     variants('置换','variant.displacement.', ['flutter','waterRipple','fur']),
+    { rows:rows('motion.', ['bone']) },
   ] },
   { label:'一键宏', rows:rows('motion.', ['flash','glitch','flame','lightning','explosion'])
     .map(row=>row.key==='motion.explosion'?{...row, description:'开发中'}:row) },
