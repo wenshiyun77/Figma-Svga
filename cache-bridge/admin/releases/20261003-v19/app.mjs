@@ -1,4 +1,4 @@
-import {userDirectory} from './user-profile.mjs?v=496a';
+import {userDirectory} from './user-profile.mjs?v=20261213-profile';
 let directory, requestedMember;
 document.addEventListener('keydown', e=>{
   if(e.key==='Escape' && directory && !proDialogState && !e.target.closest('#proSubscriptionDialog'))directory?.close();
@@ -162,7 +162,7 @@ let statisticsSort='exports',statisticsDirection='desc',statisticsUsers=[],stati
 let statisticsCommitted={sort:'exports',direction:'desc',query:''};
 function statisticsCell(u,column){
   const value=u[column.field];
-  if(column.type==='user')return `<strong>${esc(value||'未命名用户')}</strong><small>${esc((u.lastLoginAt||u.lastOpenedAt)?bj(u.lastLoginAt||u.lastOpenedAt):'—')}</small>`;
+  if(column.type==='user')return `<button type="button" class="rank-member" data-rank-member="${esc(u.figmaUserId)}">${avatarMarkup(u)}<span><strong>${esc(value||'未命名用户')}</strong><small>${esc((u.lastLoginAt||u.lastOpenedAt)?bj(u.lastLoginAt||u.lastOpenedAt):'—')}</small></span></button>`;
   if(column.key==='number')return '#'+String(num(value)).padStart(6,'0');
   return num(value).toLocaleString('zh-CN');
 }
@@ -177,6 +177,12 @@ function renderStatistics(){
   if(!panel.querySelector('.statistics-table')){
     panel.innerHTML=`<div class="statistics-note muted">全部历史累计 · 点击表头排序，再次点击切换升降序 · 同值并列 · PAG 从 v0.8.68 开始计入</div><div class="statistics-scroll"><table class="statistics-table"><colgroup><col style="width:70px">${STATISTICS_COLUMNS.map(c=>`<col style="width:${c.width}px">`).join('')}</colgroup><thead><tr><th><button type="button" data-stat-sort="${esc(statisticsSort)}"><span>排名</span><span class="statistics-sort-arrow" aria-hidden="true"></span></button></th>${STATISTICS_COLUMNS.map(c=>`<th><button type="button" data-stat-sort="${c.key}"><span>${esc(c.label)}</span><span class="statistics-sort-arrow" aria-hidden="true"></span></button></th>`).join('')}</tr></thead><tbody></tbody></table></div><button type="button" class="btn secondary statistics-more" id="statisticsLoadMore" hidden>加载更多</button>`;
     panel.onclick=e=>{
+      const member=e.target.closest('[data-rank-member]');
+      if(member){
+        const user=statisticsUsers.find(u=>u.figmaUserId===member.dataset.rankMember);
+        if(user)void directory.openRank(user,member);
+        return;
+      }
       const header=e.target.closest('[data-stat-sort]');
       if(header){const key=header.dataset.statSort;if(key===statisticsSort)statisticsDirection=statisticsDirection==='desc'?'asc':'desc';else{statisticsSort=key;statisticsDirection=['number','name'].includes(key)?'asc':'desc'}void loadStatistics();}
       else if(e.target.closest('#statisticsLoadMore'))void loadStatistics(true);

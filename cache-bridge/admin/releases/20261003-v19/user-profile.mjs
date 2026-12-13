@@ -12,15 +12,15 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
   drawer.inert = true;
   root.append(drawer);
   const users = new Map(), cache = new Map();
-  let selected = null, tab = '概览', period = 'today', revision = 0, trigger;
+  let selected = null, tab = '概览', revision = 0, trigger;
   const list = root.querySelector('#userList');
   const portrait = u => '<span class="member-photo">'+avatarMarkup(u)+(u.isOnline?'<i role="img" aria-label="在线"></i>':'')+'</span>';
-  const number = u => '#'+String(u.userNumber || 0).padStart(6,'0');
-  const nameLine = u => `<span class="member-name"><strong>${esc(u.displayName || '未命名用户')}</strong><span class="member-plan">${badge(u.subscription?.plan)}</span></span>`;
+  const number = u => '#'+String(Number(u.userNumber)||0).padStart(6,'0');
+  const nameLine = u => `<span class="member-name"><span class="member-number">${number(u)}</span><strong>${esc(u.displayName || '未命名用户')}</strong><span class="member-plan">${badge(u.subscription?.plan)}</span></span>`;
   function row(u) {
     users.set(u.figmaUserId,u);
     return `<button type="button" class="member-row" data-member="${esc(u.figmaUserId)}">
-      ${portrait(u)}<span class="member-label">${nameLine(u)}<small>${number(u)}</small></span>
+      ${portrait(u)}<span class="member-label">${nameLine(u)}<small>${esc(u.figmaUserId)}</small></span>
       <time aria-label="最后登录时间">${bj(u.lastOpenedAt)}</time></button>`;
   }
   function close(focus=true) {
@@ -29,17 +29,39 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
     drawer.inert = true;
     drawer.classList.remove('shown');
     root.classList.remove('profile-open');
-    list.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    trigger?.removeAttribute('aria-current');
     if(focus) trigger?.focus({preventScroll:true});
   }
-  function select(id) {
+  const ranked = new Map();
+  async function openRank(user,button) {
+    const id=user.figmaUserId;
+    if(button.hasAttribute('aria-busy') || selected?.figmaUserId===id)return;
+    close(false);
+    const ticket=revision;
+    button.setAttribute('aria-busy','true');
+    try {
+      // Compact rankings omit subscriptions. Fetch only this user's directory record.
+      if(!(ranked.get(id)>Date.now())){
+        const result=await request('admin-users',{compact:true,includeSummary:false,mode:'history',
+          query:user.userNumber?number(user):id,offset:0,limit:1});
+        if(ticket!==revision || !button.isConnected)return;
+        const record=result.users.find(u=>u.figmaUserId===id);
+        if(!record)throw Error('未找到该用户，请刷新排名后重试');
+        users.set(id,record);
+        ranked.set(id,Date.now()+60000);
+      }
+      select(id,button);
+    } catch(error) {
+      if(ticket===revision && button.isConnected)toast(error.message,true);
+    } finally {button.removeAttribute('aria-busy')}
+  }
+  function select(id,origin) {
     const u = users.get(id);
     if(!u || selected===u) return;
     selected = u;
     tab = '概览';
-    period = 'today';
-    list.querySelector('[aria-current]')?.removeAttribute('aria-current');
-    trigger = [...list.querySelectorAll('[data-member]')].find(el=>el.dataset.member===id);
+    trigger?.removeAttribute('aria-current');
+    trigger = origin || [...list.querySelectorAll('[data-member]')].find(el=>el.dataset.member===id);
     trigger?.setAttribute('aria-current','true');
     root.classList.add('profile-open');
     drawer.inert = false;
@@ -51,13 +73,13 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
     const u = selected, s = u.subscription || {}, id = esc(u.figmaUserId);
     drawer.innerHTML = `<header><span>用户主页</span><button data-close aria-label="关闭用户主页">×</button></header>
       <section class="profile-id">${portrait(u)}<div>${nameLine(u)}
-      <small>${number(u)}${u.isAdmin?' · 管理员':''}</small></div></section>
+      <small><button type="button" data-copy title="复制 Figma ID" aria-label="复制 Figma ID ${id}">${id}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg></button>${u.isAdmin?' · 管理员':''}</small></div></section>
       <nav>${['概览','使用数据','邀请记录'].map(t=>`<button data-tab="${t}" aria-pressed="${tab===t}">${t}</button>`).join('')}</nav>
       <div class="profile-content"></div>`;
     const pane = drawer.querySelector('.profile-content');
     const ticket = ++revision;
     if(tab === '概览') {
-      pane.innerHTML = `<dl><dt>Figma ID</dt><dd><button data-copy title="复制 Figma ID">${id} ⧉</button></dd>
+      pane.innerHTML = `<dl>
         <dt>首次登录</dt><dd>${bj(u.firstSeenAt)}</dd><dt>最后登录</dt><dd>${bj(u.lastOpenedAt)}</dd>
         <dt>插件版本</dt><dd>${esc(u.pluginVersion || '—')}</dd></dl>
         <section class="profile-plan" data-pro-plan="${esc(s.plan)}" data-pro-started-at="${esc(s.startedAt)}" data-pro-expires-at="${esc(s.expiresAt)}">
@@ -80,10 +102,13 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
       if(task.expires===Infinity) task.expires=Date.now()+60000;
       if(ticket!==revision || !drawer.isConnected) return;
       if(usage) {
-        const values = data[period] || [];
-        const total = values.slice(2).reduce((a,b)=>a+Number(b),0);
-        pane.innerHTML = `<div class="periods">${[['today','今日'],['week','近七天'],['lifetime','累计']].map(([k,v])=>`<button data-period="${k}" aria-pressed="${period===k}">${v}</button>`).join('')}</div>
-          <h3>导入</h3><dl>${metrics.map((name,i)=>`${i===2?`</dl><h3>导出 · 共 ${total} 次</h3><dl>`:''}<dt>${name}</dt><dd>${Number(values[i]||0).toLocaleString('zh-CN')}</dd>`).join('')}</dl>`;
+        const periods=[data.today||[],data.week||[],data.lifetime||[]];
+        const line=(label,read,summary=false)=>`<tr class="${summary?'usage-total':''}"><th scope="row">${label}</th>${periods.map(values=>`<td>${read(values).toLocaleString('zh-CN')}</td>`).join('')}</tr>`;
+        const rows=metrics.map((name,i)=>line(name,values=>Number(values[i]||0)));
+        pane.innerHTML=`<table class="profile-usage" aria-label="使用次数">
+          <thead><tr><th scope="col">使用项目</th><th scope="col">今日</th><th scope="col">近7天</th><th scope="col">累计</th></tr></thead>
+          <tbody>${line('导入合计',v=>Number(v[0]||0)+Number(v[1]||0),true)}${rows.slice(0,2).join('')}</tbody>
+          <tbody>${line('导出合计',v=>v.slice(2,metrics.length).reduce((n,x)=>n+Number(x||0),0),true)}${rows.slice(2).join('')}</tbody></table>`;
       } else {
         const earned = data.slots.filter(x=>x.status==='earned');
         const sum = data.earnedDiscount ?? Math.min(10000,earned.reduce((n,x)=>n+x.amount,0));
@@ -105,11 +130,10 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
     else if('copy' in d) navigator.clipboard.writeText(selected.figmaUserId).then(()=>toast('已复制 Figma ID'),()=>toast('复制失败',true));
     else if(d.plan) openPlan(b);
     else if(d.tab && tab!==d.tab){tab=d.tab;render()}
-    else if(d.period && period!==d.period){period=d.period;render()}
     else if('retry' in d) render();
   };
-  return {row,select,close,reset(force){
-    close(false);users.clear();if(force)cache.clear();
+  return {row,select,openRank,close,reset(force){
+    close(false);users.clear();ranked.clear();if(force)cache.clear();
   },update(id,subscription){
     const u=users.get(id);
     if(!u)return;

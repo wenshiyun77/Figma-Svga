@@ -24,7 +24,7 @@
 .member-violet,.member-gold.proBtn {display:inline-flex;align-items:center;justify-content:center;min-height:0;height:23px;font-size:12px;line-height:1;font-weight:600;white-space:nowrap;padding:0 9px;border:1px solid #ad90ff4a;border-radius:6px;background:#a078ff19;color:#c9b3ff}
 .profile-panel {position:fixed;z-index:60;right:0;inset-block:0;width:min(490px,100%);background:#13141b;border-left:1px solid #ffffff14;box-shadow:-15px 0 45px #0003;display:flex;flex-direction:column;transform:translateX(105%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
 .profile-panel.shown {transform:none;visibility:visible;transition-delay:0s}
-.profile-panel header,.profile-id,.profile-panel nav,.periods {display:flex;align-items:center;gap:12px}
+.profile-panel header,.profile-id,.profile-panel nav {display:flex;align-items:center;gap:12px}
 .profile-panel header {justify-content:space-between;padding:14px 22px 0;color:#adaebd;font-size:13px}
 .profile-panel [data-close] {width:32px;height:32px;font-size:23px!important;border-radius:8px}
 .profile-panel button:not(.btn):hover {color:white;background:#ffffff0a}
@@ -42,9 +42,6 @@
 .profile-content .proBtn {height:36px;font-size:13px}
 .profile-content .proBtn:not(.permanentProBtn)[data-on="1"] {background:#a078ff19!important;color:#c9b3ff!important;border-color:#ad90ff4a!important}
 .profile-content .proBtn:not(.permanentProBtn)::after {display:none}
-.periods {gap:4px;border-radius:9px;padding:4px;background:#090a10}
-.periods button {flex:1;padding:7px;border-radius:6px}
-.periods button[aria-pressed=true] {background:#a78bfa30;color:#d5c6ff}
 .profile-credit {padding:18px;background:#46d89c10;border-radius:10px;color:#7ce1ae;font-size:18px;margin-bottom:20px}
 .profile-credit small {color:#acccbf}
 @media(min-width:1210px){.main.profile-open{padding-right:514px}.profile-open .toolbar{flex-wrap:wrap}}
@@ -75,3 +72,20 @@
   .nav button {padding:0 4px;text-align:center}
   .nav [data-route="search"] {justify-content:center;gap:4px}
 }
+
+.member-number {flex:none;font-size:.88em;color:#b4a5ec;font-variant-numeric:tabular-nums}
+.member-label small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-panel .profile-id button[data-copy] {display:inline-flex;align-items:center;gap:7px;padding:3px 5px;margin:-3px -5px;border-radius:5px;overflow-wrap:anywhere}
+.profile-id [data-copy] svg {flex:none;color:#c3b3ff}
+.statistics-table .rank-member {display:flex;align-items:center;gap:10px;text-align:left;padding:0;width:100%;font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.rank-member .avatar {width:32px;height:32px;flex:none;border-radius:50%}
+.rank-member>span:last-child {min-width:0}
+.rank-member:hover strong,.rank-member[aria-current] strong {color:#c7b6ff}
+.rank-member[aria-busy] {cursor:progress;opacity:.65}
+.profile-usage {width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.profile-usage :is(th,td) {padding:11px 7px;text-align:right;border-bottom:1px solid #ffffff0b;white-space:nowrap}
+.profile-usage th:first-child {text-align:left}
+.profile-usage thead th {position:sticky;top:-20px;background:#13141b;color:#aeb0c0;font-weight:500}
+.profile-usage tbody th {font-weight:400;color:#bcbfce}
+.profile-usage .usage-total :is(th,td) {background:#a78bfa10;color:#d1c2ff;font-weight:600}
+@media(max-width:440px){.profile-id{font-size:16px}.profile-content{padding-inline:12px}.profile-usage :is(th,td){padding-inline:4px;font-size:12px}}
