@@ -38,6 +38,9 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
     .ref-admin .ref-row input { min-width:0; }
     .ref-admin .ref-icon { flex:0 0 58px; width:58px; height:43px; padding:4px; border:1px solid #303347; border-radius:8px; object-fit:contain; background:#12131c; }
     .ref-admin .ref-lookup input { flex:1 1 160px; max-width:360px; }
+    .ref-admin .ref-detail { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:16px; padding:10px 0; border-bottom:1px solid #303347; font-size:13px; }
+    .ref-admin .ref-detail span { overflow-wrap:anywhere; }
+    .ref-admin .ref-detail strong { color:#a8ecbe; }
     .ref-admin .ref-actions { min-height:34px; }
     .ref-admin .ref-result { color:#e3def7; }
     .ref-admin .ref-result:empty { display:none; }
@@ -89,12 +92,13 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
       <p id="referralAdminStatus" role="status"></p>
     </div>
     <section class="ref-card" aria-labelledby="referralLookupTitle">
-      <div class="ref-card-head"><h2 id="referralLookupTitle">查询累计抵扣</h2></div>
+      <div class="ref-card-head"><h2 id="referralLookupTitle">邀请记录与抵扣查询</h2></div>
       <form id="referralLookupForm">
         <label class="ref-field" for="referralLookupId">Figma ID</label>
         <div class="ref-row ref-lookup"><input id="referralLookupId" required placeholder="粘贴 Figma 用户 ID"><button class="btn secondary">查询</button></div>
       </form>
       <p id="referralLookupResult" class="ref-result" role="status"></p>
+      <div id="referralDetails" hidden></div>
       <button id="referralOpenUser" type="button" class="btn secondary" hidden style="justify-self:start">前往用户数据开通永久 PRO</button>
     </section>
   </div>`;
@@ -132,13 +136,17 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
   const launchLocked = () => Date.parse(savedSettings.launch_at) <= Date.now();
   const updateLaunchControls = () => {
     if (!savedSettings) return;
-    const locked = launchLocked();
+    const locked = launchLocked() || savedSettings.activation_pending;
     const scheduled = selectedMode() === "scheduled";
     $("referralLaunchChoices").hidden = locked;
     $("referralScheduledField").hidden = locked || !scheduled;
     field("launch_at").disabled = locked || !scheduled;
     $("referralStart").textContent = !locked && scheduled ? "预约开启活动" : "立即开启活动";
-    $("referralLaunchSummary").textContent = locked
+    $("referralLaunchSummary").textContent = savedSettings.activation_pending
+      ? savedSettings.enabled
+        ? "旧活动仍在运行。暂停后再次开启时，将以开启时刻划分新老用户，已有邀请和抵扣保留。"
+        : "点击立即开启活动时确定新老用户分界。之后暂停再恢复不会改变分界。"
+      : locked
       ? `开始时间已固定为 ${beijingInput(savedSettings.launch_at).replace("T", " ")}（北京时间）。`
       : scheduled ? "活动将在选定时间自动开放。"
       : "立即开启时，以当前时间作为新用户的起算时间。";
@@ -202,8 +210,8 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
       const settings = pausing ? Object.fromEntries(tierKeys.map(key => [key, savedSettings[key]])) : draftTiers();
       settings.decoration_enabled = pausing ? savedSettings.decoration_enabled : field("decoration_enabled").checked;
       settings.enabled = !pausing && (intent === "start" || savedSettings.enabled);
-      settings.launch_at = launchLocked() || settings.enabled ? savedSettings.launch_at : null;
-      if (settings.enabled && !launchLocked()) {
+      settings.launch_at = savedSettings.activation_pending || launchLocked() || settings.enabled ? savedSettings.launch_at : null;
+      if (settings.enabled && !savedSettings.activation_pending && !launchLocked()) {
         if (selectedMode() === "now") {
           settings.launch_at = null;
         } else {
@@ -223,19 +231,49 @@ export async function renderReferrals({ root, request, isCurrent, openUser }) {
         : "已保存活动设置。";
     });
   });
+  const clearLookup = () => {
+    lookupUserId = "";
+    $("referralOpenUser").hidden = true;
+    $("referralLookupResult").textContent = "";
+    $("referralDetails").hidden = true;
+    $("referralDetails").replaceChildren();
+  };
+  $("referralLookupId").addEventListener("input", clearLookup);
   $("referralLookupForm").addEventListener("submit", event => {
     event.preventDefault();
-    $("referralLookupResult").textContent = "";
-    $("referralOpenUser").hidden = true;
+    if (referralAdminBusy) return;
+    clearLookup();
+    const requested = $("referralLookupId").value.trim();
     void runReferralAdmin(async () => {
       const result = await request("admin-referral-lookup", {
-        figmaUserId: $("referralLookupId").value,
+        figmaUserId: requested,
         discountOnly: true,
       });
-      if (!isCurrent()) return;
+      if (!isCurrent() || $("referralLookupId").value.trim() !== requested) return;
       lookupUserId = result.figmaUserId;
       $("referralOpenUser").hidden = !result.verifiedName || result.permanent;
-      $("referralLookupResult").textContent = `累计抵扣 ${formatDiscount(result.discount)}`;
+      const earned = result.slots.filter(slot => slot.status === "earned");
+      const total = result.earnedDiscount ?? Math.min(10000, earned.reduce((sum, slot) => sum + slot.amount, 0));
+      const plan = result.permanent ? "已开通永久 PRO" : "当前可抵扣 " + formatDiscount(result.discount);
+      $("referralLookupResult").textContent = [result.verifiedName || requested, "已邀请 " + earned.length + " 人",
+        "累计获得 " + formatDiscount(total), plan].join("  ·  ");
+      const details = $("referralDetails");
+      details.hidden = false;
+      const summary = document.createElement("p");
+      summary.textContent = result.bound ? "邀请人 · " + (result.inviter?.name || "已绑定") : "未绑定邀请人";
+      details.append(summary);
+      for (const slot of earned) {
+        const row = document.createElement("div");
+        row.className = "ref-detail";
+        const name = document.createElement("span");
+        name.textContent = slot.slot + ". " + (slot.name || "Figma 用户");
+        const date = document.createElement("small");
+        date.textContent = slot.qualifiedAt ? beijingInput(slot.qualifiedAt).replace("T", " ") + " 北京时间" : "";
+        const amount = document.createElement("strong");
+        amount.textContent = formatDiscount(slot.amount);
+        row.append(name, date, amount);
+        details.append(row);
+      }
     }, $("referralLookupResult"));
   });
 

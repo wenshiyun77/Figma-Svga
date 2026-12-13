@@ -1,4 +1,9 @@
-import { renderReferrals } from "./referrals.mjs?v=20261207-compact-referral";
+import {userDirectory} from './user-profile.mjs?v=496a';
+let directory, requestedMember;
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape' && directory && !proDialogState && !e.target.closest('#proSubscriptionDialog'))directory?.close();
+});
+import { renderReferrals } from "./referrals.mjs?v=20261213-referral-details";
 import { renderFeedbackInbox } from './feedback-inline.mjs?v=20261119-feedback-badge';
 import { renderProBenefits } from './pro-benefits.mjs?v=20261019-configurable-days';
 import { renderFeaturePermissions } from './feature-permissions.mjs?v=20261130-editable';
@@ -12,7 +17,7 @@ const FN=BASE+'/functions/v1/plugin-control';
 const STORE='svga-admin-auth-v1';
 const ADMIN_USER={figmaUserId:'1252421179015815869',displayName:'Admin',photoUrl:null,sessionId:0,pluginVersion:'web-admin-v2'};
 let token='',refreshToken='',expiresAt=0,route=location.hash==='#referrals'?'referrals':'users',userMode='online',userSort='default',userSearch='',proOnly=false,official=null,personal=null,displacements=null,materialTab='official',backfillBusy=false,usersLoadSeq=0,pageEpoch=0,previewObserver=null;
-let selectedCategory='all',categoryEditMode=false,officialLoading=false,uploading=false,userPagingObserver=null,proDialogState=null,proDialogMonths=1;
+let selectedCategory='all',categoryEditMode=false,officialLoading=false,uploading=false,proDialogState=null,proDialogMonths=1;
 const uploadQueue=[];
 const $=s=>document.querySelector(s),app=$('#app'),num=v=>Number(v||0);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,9 +32,9 @@ async function refresh(){if(!refreshToken)throw Error('登录状态已失效');c
 async function request(action,body={}){if(!token)throw Error('请先登录管理员账号');if(expiresAt<=Math.floor(Date.now()/1000)+60)await refresh();const send=()=>fetch(FN,{method:'POST',headers:{Authorization:'Bearer '+token,apikey:KEY,'content-type':'application/json'},body:JSON.stringify({action,...body})});let r=await send();if(r.status===401){await refresh();r=await send()}const j=await r.json().catch(()=>({}));if(!r.ok){const error=Error(r.status===403?'当前账号不是管理员':(j.error||j.message||`请求失败（${r.status}）`));error.status=r.status;throw error}return j}
 async function adminRpc(name,body={}){if(!token)throw Error('请先登录管理员账号');if(expiresAt<=Math.floor(Date.now()/1000)+60)await refresh();const send=()=>fetch(BASE+'/rest/v1/rpc/'+name,{method:'POST',headers:{Authorization:'Bearer '+token,apikey:KEY,'content-type':'application/json'},body:JSON.stringify(body)});let r=await send();if(r.status===401){await refresh();r=await send()}const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.message||j.error_description||j.error||`请求失败（${r.status}）`);return j}
 async function verify(){try{return(await request('admin-state',{user:ADMIN_USER})).isAdmin===true}catch{return false}}
-function loginView(message=''){pageEpoch++;app.innerHTML=`<main class="login"><form class="login-card" id="loginForm"><div class="brand">SVGA</div><h1>管理后台</h1><div class="muted">已绑定账号 w••••@gmail.com</div><input name="password" type="password" placeholder="输入密码" autocomplete="current-password" required>${message?`<div class="login-error">${esc(message)}</div>`:''}<button class="btn">登录</button></form></main>`;$('#loginForm').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;b.textContent='登录中…';try{await auth(e.currentTarget.password.value);if(!await verify())throw Error('当前账号不是管理员');shell()}catch(err){loginView(err.message)}}}
+function loginView(message=''){directory=null;pageEpoch++;app.innerHTML=`<main class="login"><form class="login-card" id="loginForm"><div class="brand">SVGA</div><h1>管理后台</h1><div class="muted">已绑定账号 w••••@gmail.com</div><input name="password" type="password" placeholder="输入密码" autocomplete="current-password" required>${message?`<div class="login-error">${esc(message)}</div>`:''}<button class="btn">登录</button></form></main>`;$('#loginForm').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;b.textContent='登录中…';try{await auth(e.currentTarget.password.value);if(!await verify())throw Error('当前账号不是管理员');shell()}catch(err){loginView(err.message)}}}
 const FEEDBACK_SEEN_KEY = 'svga-admin-feedback-seen-v1';
-let feedbackBadgeTimer, feedbackBadgeRequest = 0;
+let feedbackBadgeRequest = 0;
 let feedbackSeenAt = localStorage.getItem(FEEDBACK_SEEN_KEY) || '';
 
 function markFeedbackSeen() {
@@ -49,7 +54,6 @@ window.addEventListener('storage', event => {
   feedbackBadgeRequest++;
   const badge = $('#feedbackBadge');
   if (badge) badge.hidden = true;
-  void refreshFeedbackBadge();
 });
 async function refreshFeedbackBadge() {
   const badge = $('#feedbackBadge');
@@ -66,35 +70,96 @@ async function refreshFeedbackBadge() {
     // Preserve the last known count until the next refresh.
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshFeedbackBadge(); });
-function shell(){app.innerHTML=`<div class="shell"><aside class="side"><div class="side-brand"><span class="side-logo">S</span><div><strong>SVGA 编辑器</strong><small>管理后台</small></div></div><nav class="nav"><button data-route="users">用户数据</button><button data-route="materials">素材管理</button><button data-route="feedback">用户反馈<span id="feedbackBadge" class="feedback-badge" aria-live="polite" hidden></span></button><button data-route="referrals">邀请活动</button><button data-route="benefits">PRO 福利</button><button data-route="permissions">权限管理</button></nav><button class="btn secondary logout" id="logout">退出登录</button></aside><main class="main" id="page"></main></div>`;document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{route=b.dataset.route;if(route==='feedback')markFeedbackSeen();render()});$('#logout').onclick=()=>{clearInterval(feedbackBadgeTimer);saveSession(null);loginView()};clearInterval(feedbackBadgeTimer);feedbackBadgeTimer=setInterval(refreshFeedbackBadge,30000);void refreshFeedbackBadge();render()}
-function render(){pageEpoch++;if(previewObserver)previewObserver.disconnect();if(userPagingObserver)userPagingObserver.disconnect();document.querySelectorAll('[data-route]').forEach(b=>b.classList.toggle('active',b.dataset.route===route));if(route==='users')usersPage();else if(route==='materials')materialsPage();else if(route==='referrals'){
+function shell(){app.innerHTML=`<div class="shell"><aside class="side"><div class="side-brand"><span class="side-logo">S</span><div><strong>SVGA 编辑器</strong><small>管理后台</small></div></div><nav class="nav"><button data-route="search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索</button><button data-route="users">用户数据</button><button data-route="materials">素材管理</button><button data-route="feedback">用户反馈<span id="feedbackBadge" class="feedback-badge" aria-live="polite" hidden></span></button><button data-route="referrals">邀请活动</button><button data-route="benefits">PRO 福利</button><button data-route="permissions">权限管理</button></nav><button class="btn secondary logout" id="logout">退出登录</button></aside><main class="main" id="page"></main></div>`;document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{if(route==='search'&&b.dataset.route==='search'){directory.close(false);$('#userSearch input').select();return}route=b.dataset.route;if(route==='feedback')markFeedbackSeen();render()});$('#logout').onclick=()=>{directory=null;statisticsUsers=[];saveSession(null);loginView()};void refreshFeedbackBadge();render()}
+function render(){directory=null;$('#page').classList.remove('profile-open');userSearch='';proDialogState=null;pageEpoch++;if(previewObserver)previewObserver.disconnect();document.querySelectorAll('[data-route]').forEach(b=>b.classList.toggle('active',b.dataset.route===route));if(route==='users'||route==='search')usersPage();else if(route==='materials')materialsPage();else if(route==='referrals'){
   const epoch=pageEpoch;
   void renderReferrals({
     root:$('#page'), request, isCurrent:()=>pageEpoch===epoch&&route==='referrals',
-    openUser:id=>{userSearch=id;userMode='history';route='users';render();}
+    openUser:id=>{requestedMember=id;route='search';render();}
   });
 }else if(route==='benefits'){const epoch=pageEpoch;renderProBenefits({root:$('#page'),request,toast,isCurrent:()=>pageEpoch===epoch&&route==='benefits'});}else if(route==='permissions'){const epoch=pageEpoch;renderFeaturePermissions({root:$('#page'),request,toast,isCurrent:()=>pageEpoch===epoch&&route==='permissions'});}else feedbackPage()}
 function avatarMarkup(u){if(u.photoUrl)return`<span class="avatar"><img src="${esc(u.photoUrl)}" alt="" loading="lazy" decoding="async"></span>`;return`<span class="avatar">${esc((u.displayName||'?').trim().slice(0,1).toUpperCase()||'?')}</span>`}
-function normalizeAdminSubscription(u){const source=u?.subscription||{};let plan=String(source.plan||'none');if(!['trial','monthly','permanent'].includes(plan)&&u?.features?.lighting)plan='permanent';return{plan,startedAt:source.startedAt||null,expiresAt:source.expiresAt||null,daysRemaining:Number(source.daysRemaining||0)||null}}
-function proMetaMarkup(subscription){if(subscription.plan==='none')return'';const proLabel=subscription.plan==='trial'?'试用中':subscription.plan==='monthly'?'包月PRO':'永久PRO';return`<div class="muted pro-meta" data-pro-meta>PRO 套餐：${esc(proLabel)} · 开通时间 ${bj(subscription.startedAt)}${subscription.plan!=='permanent'?` · 到期时间 ${bj(subscription.expiresAt)} · 剩余 ${num(subscription.daysRemaining)} 天`:''}</div>`}
-function userCard(u,index){const detailId=`other-export-${index}`,subscription=normalizeAdminSubscription(u),trial=subscription.plan==='trial',monthly=subscription.plan==='monthly',permanent=subscription.plan==='permanent';return`<article class="user" data-user-id="${esc(u.figmaUserId)}" data-pro-plan="${esc(subscription.plan)}" data-pro-started-at="${esc(subscription.startedAt||'')}" data-pro-expires-at="${esc(subscription.expiresAt||'')}">${avatarMarkup(u)}<div class="user-copy"><div class="row user-name-row"><strong><span class="number-badge">#${String(num(u.userNumber)).padStart(6,'0')}</span> ${esc(u.displayName||'未命名用户')}</strong>${u.isOnline?'<span class="badge ok">在线</span>':''}${u.isAdmin?'<span class="badge admin">管理员</span>':''}</div><div class="muted user-meta">${esc(u.figmaUserId)} · 最近打开 ${bj(u.lastOpenedAt)} · v${esc(u.pluginVersion||'-')}</div>${proMetaMarkup(subscription)}<div class="stats today-stats"><span><strong>${num(u.openCount)}</strong>当日打开</span><span><strong>${num(u.figmaImportCount)}</strong>Figma 导入</span><span><strong>${num(u.svgaExportCount)}</strong>SVGA 导出</span><button class="stat-button other-export-toggle" data-target="${detailId}" aria-expanded="false"><strong>${num(u.otherExportCount)}</strong>其他导出 · 查看</button><span><strong>${num(u.sequenceImportCount)}</strong>序列帧</span></div></div><div class="proButtons"><button class="btn secondary proBtn trialProBtn" data-plan="trial" data-id="${esc(u.figmaUserId)}" data-on="${trial?'1':'0'}" data-label="试用PRO">试用PRO</button><button class="btn secondary proBtn monthlyProBtn" data-plan="monthly" data-id="${esc(u.figmaUserId)}" data-on="${monthly?'1':'0'}" data-label="包月PRO">包月PRO</button><button class="btn secondary proBtn permanentProBtn" data-plan="permanent" data-id="${esc(u.figmaUserId)}" data-on="${permanent?'1':'0'}" data-label="永久PRO">永久PRO</button></div><div class="other-export-breakdown" id="${detailId}" hidden><span><strong>${num(u.webpExportCount)}</strong>WebP</span><span><strong>${num(u.gifExportCount)}</strong>GIF</span><span><strong>${num(u.lottieExportCount)}</strong>Lottie</span><span><strong>${num(u.webmExportCount)}</strong>WebM</span><span><strong>${num(u.pagExportCount)}</strong>PAG</span></div></article>`}
-function applyProButtonState(button,enabled){button.dataset.on=enabled?'1':'0';button.textContent=button.dataset.label||button.textContent}
 function proDialogSubscription(){const card=proDialogState?.card;return{plan:String(card?.dataset.proPlan||'none'),startedAt:card?.dataset.proStartedAt||null,expiresAt:card?.dataset.proExpiresAt||null}}
 function projectedMonthlyExpiry(expiresAt,months){const now=Date.now(),current=Date.parse(expiresAt||''),base=Number.isFinite(current)&&current>now?current:now;return new Date(base+months*30*86400000).toISOString()}
 function projectedTrialExpiry(expiresAt){const now=Date.now(),current=Date.parse(expiresAt||''),base=Number.isFinite(current)&&current>now?current:now;return new Date(base+3*86400000).toISOString()}
 function renderProSubscriptionDialog(){if(!proDialogState)return;const plan=proDialogState.plan,subscription=proDialogSubscription(),active=subscription.plan===plan,title=$('#proSubscriptionTitle'),copy=$('#proSubscriptionCopy'),stepper=$('#proMonthStepper'),confirmBtn=$('#proSubscriptionConfirm'),cancelBtn=$('#proSubscriptionCancel');cancelBtn.hidden=!(plan==='monthly'&&active);confirmBtn.classList.toggle('danger',plan==='cancel');if(plan==='trial'){title.textContent=active?'增加试用时长':'发放3天试用';copy.textContent=`${active?`当前到期：${bj(subscription.expiresAt)} · `:''}确认后到期：${bj(projectedTrialExpiry(subscription.expiresAt))}`;stepper.hidden=true;confirmBtn.hidden=false;confirmBtn.textContent=active?'确认增加3天':'确认发放'}else if(plan==='monthly'){title.textContent=active?'增加包月时长':'开通包月PRO';copy.textContent=`${active?`当前到期：${bj(subscription.expiresAt)} · `:''}确认后到期：${bj(projectedMonthlyExpiry(subscription.expiresAt,proDialogMonths))}`;stepper.hidden=false;confirmBtn.hidden=false;confirmBtn.textContent=active?'确认增加':'确认开通';$('#proMonthCount').textContent=String(proDialogMonths);$('#proMonthDecrement').disabled=proDialogMonths<=1}else if(plan==='cancel'){title.textContent='取消 PRO 权限';copy.textContent=`确认取消该用户的${subscription.plan==='trial'?'试用':subscription.plan==='monthly'?'包月':'永久'} PRO？取消后将立即失去所有 PRO 功能。`;stepper.hidden=true;confirmBtn.hidden=false;confirmBtn.textContent='确认取消';confirmBtn.classList.add('danger')}else{confirmBtn.classList.remove('danger');title.textContent=active?'已开通永久PRO':'开通永久PRO';copy.textContent=active?'该用户已拥有永久 PRO，无需重复操作。':'确认后该用户将永久拥有 PRO 权限。';stepper.hidden=true;confirmBtn.hidden=active;confirmBtn.textContent='确认开通'}}
-function openProSubscriptionDialog(button){const card=button.closest('.user');if(!card)return;proDialogState={figmaUserId:button.dataset.id,plan:button.dataset.on==='1'&&button.dataset.plan!=='monthly'?'cancel':button.dataset.plan,card,trigger:button};proDialogMonths=1;renderProSubscriptionDialog();$('#proSubscriptionDialog').hidden=false;requestAnimationFrame(()=>$('#proSubscriptionClose').focus())}
-function closeProSubscriptionDialog(){const state=proDialogState;$('#proSubscriptionDialog').hidden=true;proDialogState=null;state?.trigger?.focus()}
-function applySubscriptionToCard(card,subscription){const normalized=normalizeAdminSubscription({subscription});card.dataset.proPlan=normalized.plan;card.dataset.proStartedAt=normalized.startedAt||'';card.dataset.proExpiresAt=normalized.expiresAt||'';card.querySelectorAll('.proBtn').forEach(button=>applyProButtonState(button,button.dataset.plan===normalized.plan));const current=card.querySelector('[data-pro-meta]'),markup=proMetaMarkup(normalized);if(current)current.outerHTML=markup||'';else if(markup)card.querySelector('.user-meta')?.insertAdjacentHTML('afterend',markup)}
-async function submitProSubscription(){if(!proDialogState)return;const {figmaUserId,plan,card}=proDialogState,months=plan==='trial'?1:plan==='monthly'?proDialogMonths:1,confirmBtn=$('#proSubscriptionConfirm');try{confirmBtn.disabled=true;confirmBtn.textContent='保存中…';const result=await request('admin-user-feature',{figmaUserId,feature:'lighting',plan:plan==='cancel'?'none':plan,months,confirmCancel:plan==='cancel'});applySubscriptionToCard(card,result.subscription);closeProSubscriptionDialog();toast(plan==='cancel'?'已取消 PRO 权限':plan==='trial'?'已增加 3 天试用 PRO':plan==='monthly'?`已增加 ${months} 个月包月 PRO`:'已开通永久 PRO');if(plan==='cancel')void loadUsers()}catch(err){toast(err.message,true);renderProSubscriptionDialog()}finally{if(confirmBtn)confirmBtn.disabled=false}}
-async function usersPage(){const p=$('#page');p.innerHTML=`<div class="head"><div><h1>用户数据</h1><div class="muted">北京时间统计 · 在线为最近7分钟有活动</div></div><button class="btn secondary" id="reloadUsers">刷新</button></div><div class="grid5" id="summary"></div><div class="toolbar"><div class="tabs"><button data-mode="online">在线</button><button data-mode="daily">当日</button><button data-mode="history">历史</button><button data-mode="pro">PRO</button><button data-mode="statistics">统计排名</button></div><form class="search" id="userSearch"><input name="q" value="${esc(userSearch)}" placeholder="昵称 / Figma ID / #编号"><button class="btn">搜索</button></form></div><div class="status" id="userStatus">加载中…</div><div class="list" id="userList"></div><section id="statisticsPanel" hidden></section><div class="proDialogBackdrop" id="proSubscriptionDialog" hidden><section class="proDialog" role="dialog" aria-modal="true" aria-labelledby="proSubscriptionTitle"><h2 id="proSubscriptionTitle">开通包月PRO</h2><p class="muted" id="proSubscriptionCopy"></p><div class="proMonthStepper" id="proMonthStepper" aria-label="增加月份"><button class="btn secondary" id="proMonthDecrement" type="button">−</button><strong id="proMonthCount">1</strong><button class="btn secondary" id="proMonthIncrement" type="button">+</button></div><div class="proDialogActions"><button class="btn secondary proDialogCancelBtn" id="proSubscriptionCancel" type="button" hidden>取消 PRO</button><button class="btn secondary" id="proSubscriptionClose" type="button">关闭</button><button class="btn" id="proSubscriptionConfirm" type="button">确认开通</button></div></section></div>`;$('#reloadUsers').onclick=()=>loadUsers();document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode===(proOnly?'pro':userMode));b.onclick=()=>{const m=b.dataset.mode;proOnly=m==='pro';userMode=proOnly?'history':m;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('active',x===b));loadUsers()}});$('#userSearch').onsubmit=e=>{e.preventDefault();userSearch=e.currentTarget.q.value.trim();loadUsers()};$('#userList').addEventListener('click',e=>{const toggle=e.target.closest('.other-export-toggle');if(toggle){const d=document.getElementById(toggle.dataset.target);if(d){const open=d.hidden;d.hidden=!open;toggle.dataset.expanded=open?'true':'false';toggle.setAttribute('aria-expanded',open?'true':'false')}return}const pro=e.target.closest('.proBtn');if(pro)openProSubscriptionDialog(pro)});$('#proMonthDecrement').onclick=()=>{proDialogMonths=Math.max(1,proDialogMonths-1);renderProSubscriptionDialog()};$('#proMonthIncrement').onclick=()=>{proDialogMonths=Math.min(120,proDialogMonths+1);renderProSubscriptionDialog()};$('#proSubscriptionCancel').onclick=()=>{if(proDialogState?.plan==='monthly'&&proDialogSubscription().plan==='monthly'){proDialogState.plan='cancel';renderProSubscriptionDialog()}};$('#proSubscriptionClose').onclick=closeProSubscriptionDialog;$('#proSubscriptionConfirm').onclick=submitProSubscription;$('#proSubscriptionDialog').onclick=e=>{if(e.target===e.currentTarget)closeProSubscriptionDialog()};$('#proSubscriptionDialog').onkeydown=e=>{if(e.key==='Escape')closeProSubscriptionDialog()};await loadUsers()}
-async function loadUsers(){const statistics=userMode==='statistics';$('#userList').hidden=statistics;$('#statisticsPanel').hidden=!statistics;if(statistics)return loadStatistics();const seq=++usersLoadSeq;if($('#userStatus'))$('#userStatus').textContent='加载中…';try{const d=await request('admin-users',{mode:userMode,query:userSearch,proOnly,sort:'default',offset:0,limit:50});if(seq!==usersLoadSeq||route!=='users')return;const s=d.summary||{};$('#summary').innerHTML=[['在线用户',s.onlineUsers],['当日用户',s.dailyUsers],['历史用户',s.totalUsers],['PRO 人数',s.proUsers],['当日打开',s.dailyOpens]].map(([a,b])=>`<div class="summary"><span>${a}</span><strong>${num(b)}</strong></div>`).join('');const total=num(d.pagination?.total),users=d.users||[];$('#userStatus').textContent=`共 ${total} 人 · 已加载 ${users.length}`;$('#userList').innerHTML=users.map(userCard).join('')||'<div class="status">没有匹配的用户</div>';setupUserPagination(total)}catch(err){if(seq===usersLoadSeq&&$('#userStatus'))$('#userStatus').textContent=err.message;toast(err.message,true)}}
+function openProSubscriptionDialog(button){const card=button.closest('.profile-plan');if(!card)return;proDialogState={figmaUserId:button.dataset.id,plan:button.dataset.on==='1'&&button.dataset.plan!=='monthly'?'cancel':button.dataset.plan,card,trigger:button};proDialogMonths=1;renderProSubscriptionDialog();$('#proSubscriptionDialog').hidden=false;requestAnimationFrame(()=>$('#proSubscriptionClose').focus())}
+function closeProSubscriptionDialog(saved=false){if(saved!==true&&$('#proSubscriptionConfirm').disabled)return;const state=proDialogState;$('#proSubscriptionDialog').hidden=true;proDialogState=null;state?.trigger?.focus()}
+async function submitProSubscription(){if(!proDialogState||$('#proSubscriptionConfirm').disabled)return;const {figmaUserId,plan,card}=proDialogState,months=plan==='trial'?1:plan==='monthly'?proDialogMonths:1,confirmBtn=$('#proSubscriptionConfirm');try{confirmBtn.disabled=true;confirmBtn.textContent='保存中…';const result=await request('admin-user-feature',{figmaUserId,feature:'lighting',plan:plan==='cancel'?'none':plan,months,confirmCancel:plan==='cancel'});if(!card.isConnected)return;
+directory.update(figmaUserId,result.subscription);closeProSubscriptionDialog(true);toast(plan==='cancel'?'已取消 PRO 权限':plan==='trial'?'已增加 3 天试用 PRO':plan==='monthly'?`已增加 ${months} 个月包月 PRO`:'已开通永久 PRO');if(plan==='cancel' && route==='users' && proOnly)void loadUsers()}catch(err){toast(err.message,true);renderProSubscriptionDialog()}finally{if(confirmBtn)confirmBtn.disabled=false}}
+function directoryFilters(){
+  return route==='search' ? {mode:'history',query:userSearch,proOnly:false} : {mode:userMode,query:'',proOnly};
+}
+async function usersPage(){
+  const p=$('#page');
+  const search=route==='search';
+  const heading=search ? `<div class="head"><h1>搜索用户</h1></div>
+    <form class="directory-search" id="userSearch" role="search">
+      <input type="search" name="q" aria-label="搜索用户" placeholder="输入昵称、Figma ID 或 #编号" maxlength="256" autocomplete="off" required>
+      <button class="btn" type="submit">搜索</button>
+    </form>` : `<div class="head"><div><h1>用户数据</h1><div class="muted">北京时间统计 · 在线为最近7分钟有活动</div></div><button class="btn secondary" id="reloadUsers">刷新</button></div><div class="grid5" id="summary"></div><div class="toolbar"><div class="tabs"><button data-mode="online">在线</button><button data-mode="daily">当日</button><button data-mode="history">历史</button><button data-mode="pro">PRO</button><button data-mode="statistics">统计排名</button></div></div>`;
+  p.innerHTML=`${heading}<div class="status" id="userStatus">加载中…</div><div class="list" id="userList"></div><section id="statisticsPanel" hidden></section><div class="proDialogBackdrop" id="proSubscriptionDialog" hidden><section class="proDialog" role="dialog" aria-modal="true" aria-labelledby="proSubscriptionTitle"><h2 id="proSubscriptionTitle">开通包月PRO</h2><p class="muted" id="proSubscriptionCopy"></p><div class="proMonthStepper" id="proMonthStepper" aria-label="增加月份"><button class="btn secondary" id="proMonthDecrement" type="button">−</button><strong id="proMonthCount">1</strong><button class="btn secondary" id="proMonthIncrement" type="button">+</button></div><div class="proDialogActions"><button class="btn secondary proDialogCancelBtn" id="proSubscriptionCancel" type="button" hidden>取消 PRO</button><button class="btn secondary" id="proSubscriptionClose" type="button">关闭</button><button class="btn" id="proSubscriptionConfirm" type="button">确认开通</button></div></section></div>`;directory=userDirectory({root:p,request,esc,bj,avatarMarkup,openPlan:openProSubscriptionDialog,toast});
+if(!search)$('#reloadUsers').onclick=()=>loadUsers(true);document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode===(proOnly?'pro':userMode));b.onclick=()=>{const m=b.dataset.mode;if(m===(proOnly?'pro':userMode))return;proOnly=m==='pro';userMode=proOnly?'history':m;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('active',x===b));loadUsers()}});
+  if(search){
+    const form=$('#userSearch'),input=form.elements.q;
+    const clearResults=()=>{
+      ++usersLoadSeq;
+      userSearch='';
+      directory.reset(false);
+      $('#userList').replaceChildren();
+      $('#userStatus').textContent='搜索范围为全部用户';
+    };
+    clearResults();
+    input.focus();
+    input.oninput=()=>{if(userSearch && input.value.trim()!==userSearch)clearResults()};
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const query=input.value.trim();
+      if(!query){clearResults();input.focus();return}
+      if(form.dataset.pending===query)return;
+      userSearch=query;
+      form.dataset.pending=query;
+      loadUsers(true).finally(()=>{if(form.dataset.pending===query)delete form.dataset.pending});
+    };
+    if(requestedMember)input.value=requestedMember;
+  }
+  $('#proMonthDecrement').onclick=()=>{proDialogMonths=Math.max(1,proDialogMonths-1);renderProSubscriptionDialog()};$('#proMonthIncrement').onclick=()=>{proDialogMonths=Math.min(120,proDialogMonths+1);renderProSubscriptionDialog()};$('#proSubscriptionCancel').onclick=()=>{if(proDialogState?.plan==='monthly'&&proDialogSubscription().plan==='monthly'){proDialogState.plan='cancel';renderProSubscriptionDialog()}};$('#proSubscriptionClose').onclick=closeProSubscriptionDialog;$('#proSubscriptionConfirm').onclick=submitProSubscription;$('#proSubscriptionDialog').onclick=e=>{if(e.target===e.currentTarget)closeProSubscriptionDialog()};$('#proSubscriptionDialog').onkeydown=e=>{if(e.key==='Escape')closeProSubscriptionDialog()};
+  if(!search)await loadUsers();
+  else if(requestedMember)$('#userSearch').requestSubmit();
+}
+async function loadUsers(force=false){
+  const statistics=route==='users' && userMode==='statistics';
+  directory.reset(force);
+  $('#userList').hidden=statistics;
+  $('#statisticsPanel').hidden=!statistics;
+  if(statistics)return loadStatistics();
+  const seq=++usersLoadSeq,epoch=pageEpoch;
+  const pending=requestedMember;
+  requestedMember=null;
+  $('#userStatus').textContent='加载中…';
+  $('#userList').replaceChildren();
+  const includeSummary=route==='users' && (force||!$('#summary').childElementCount);
+  try{
+    const d=await request('admin-users',{compact:true,includeSummary,...directoryFilters(),sort:'default',offset:0,limit:50});
+    if(seq!==usersLoadSeq||epoch!==pageEpoch)return;
+    if(includeSummary && d.summary){
+      const s=d.summary;
+      $('#summary').innerHTML=[['在线用户',s.onlineUsers],['当日用户',s.dailyUsers],['历史用户',s.totalUsers],['PRO 人数',s.proUsers]]
+        .map(([a,b],i)=>`<div class="summary"><span>${a}</span><strong ${i===3?'data-pro-count':''}>${num(b)}</strong></div>`).join('');
+    }
+    const total=num(d.pagination?.total),users=d.users||[];
+    $('#userStatus').textContent=`共 ${total} 人 · 已加载 ${users.length}`;
+    $('#userList').innerHTML=users.length
+      ? '<div class="member-heading"><span>用户</span><span>最后登录时间</span></div>'+users.map(directory.row).join('')
+      : '<div class="status">没有匹配的用户</div>';
+    setupUserPagination(total);
+    if(pending)directory.select(pending);
+  }catch(err){if(seq===usersLoadSeq&&epoch===pageEpoch&&$('#userStatus')){$('#userStatus').textContent=err.message;toast(err.message,true)}}
+}
 
-
-const STATISTICS_COLUMNS = [{"key": "number", "label": "编号", "field": "userNumber", "type": "number", "width": 100}, {"key": "name", "label": "用户", "field": "displayName", "type": "user", "width": 210}, {"key": "opens", "label": "累计打开", "field": "totalOpenCount", "type": "number", "width": 110}, {"key": "exports", "label": "累计导出", "field": "totalExportCount", "type": "number", "width": 110}, {"key": "figmaImports", "label": "Figma 导入", "field": "totalFigmaImportCount", "type": "number", "width": 140}, {"key": "sequenceImports", "label": "序列帧导入", "field": "totalSequenceImportCount", "type": "number", "width": 145}, {"key": "svga", "label": "SVGA", "field": "totalSvgaExportCount", "type": "number", "width": 90}, {"key": "webp", "label": "WEBP", "field": "totalWebpExportCount", "type": "number", "width": 90}, {"key": "gif", "label": "GIF", "field": "totalGifExportCount", "type": "number", "width": 80}, {"key": "lottie", "label": "Lottie", "field": "totalLottieExportCount", "type": "number", "width": 90}, {"key": "webm", "label": "WEBM", "field": "totalWebmExportCount", "type": "number", "width": 100}, {"key": "pag", "label": "PAG", "field": "totalPagExportCount", "type": "number", "width": 80}];
-let statisticsSort='opens',statisticsDirection='desc',statisticsUsers=[],statisticsTotal=0,statisticsBusy=0;
-let statisticsCommitted={sort:'opens',direction:'desc',query:''};
+const STATISTICS_COLUMNS = [{"key": "number", "label": "编号", "field": "userNumber", "type": "number", "width": 100}, {"key": "name", "label": "用户", "field": "displayName", "type": "user", "width": 210}, {"key": "exports", "label": "累计导出", "field": "totalExportCount", "type": "number", "width": 110}, {"key": "figmaImports", "label": "Figma 导入", "field": "totalFigmaImportCount", "type": "number", "width": 140}, {"key": "sequenceImports", "label": "序列帧导入", "field": "totalSequenceImportCount", "type": "number", "width": 145}, {"key": "svga", "label": "SVGA", "field": "totalSvgaExportCount", "type": "number", "width": 90}, {"key": "webp", "label": "WEBP", "field": "totalWebpExportCount", "type": "number", "width": 90}, {"key": "gif", "label": "GIF", "field": "totalGifExportCount", "type": "number", "width": 80}, {"key": "lottie", "label": "Lottie", "field": "totalLottieExportCount", "type": "number", "width": 90}, {"key": "webm", "label": "WEBM", "field": "totalWebmExportCount", "type": "number", "width": 100}, {"key": "pag", "label": "PAG", "field": "totalPagExportCount", "type": "number", "width": 80}];
+let statisticsSort='exports',statisticsDirection='desc',statisticsUsers=[],statisticsTotal=0,statisticsBusy=0;
+let statisticsCommitted={sort:'exports',direction:'desc',query:''};
 function statisticsCell(u,column){
   const value=u[column.field];
   if(column.type==='user')return `<strong>${esc(value||'未命名用户')}</strong><small>${esc((u.lastLoginAt||u.lastOpenedAt)?bj(u.lastLoginAt||u.lastOpenedAt):'—')}</small>`;
@@ -134,21 +199,18 @@ async function loadStatistics(append=false){
   const seq=++usersLoadSeq,epoch=pageEpoch;
   const {sort,direction,query}=append?statisticsCommitted:{sort:statisticsSort,direction:statisticsDirection,query:userSearch};
   const offset=append?statisticsUsers.length:0;
-  const targetCount=append?50:Math.max(50,query===statisticsCommitted.query?statisticsUsers.length:0);
+
   const current=()=>seq===usersLoadSeq&&epoch===pageEpoch&&route==='users'&&userMode==='statistics';
-  if(userPagingObserver)userPagingObserver.disconnect();
+  
   statisticsBusy=seq;
   $('#userStatus').textContent='正在读取历史统计…';
   if(!$('#statisticsPanel').querySelector('.statistics-table'))renderStatistics();
   updateStatisticsControls();
   try{
-    const next=[];let total=0;
-    do{
-      const d=await request('admin-user-statistics',{query,sort,sortDirection:direction,offset:offset+next.length,limit:50});
+
+      const d=await request('admin-user-statistics',{compact:true,query,sort,sortDirection:direction,offset,limit:50});
       if(!current())return;
-      const page=d.users||[];next.push(...page);total=num(d.pagination?.total);
-      if(!page.length||page.length<50)break;
-    }while(next.length<targetCount&&offset+next.length<total);
+    const next=d.users||[],total=num(d.pagination?.total);
     statisticsUsers=append?statisticsUsers.concat(next):next;statisticsTotal=total;
     statisticsSort=sort;statisticsDirection=direction;statisticsCommitted={sort,direction,query};
     renderStatistics();$('#userStatus').textContent=`共 ${statisticsTotal} 人 · 已加载 ${statisticsUsers.length} 人 · 全部历史累计`;
@@ -160,19 +222,19 @@ async function loadStatistics(append=false){
 }
 
 async function loadMoreUsers(){
-  if(userMode==='statistics')return;
+  if(route==='users' && userMode==='statistics')return;
   const list=$('#userList'),sentinel=$('#userLoadMoreSentinel');
   if(!list||!sentinel||sentinel.dataset.loading==='1')return;
-  const total=num(sentinel.dataset.total),offset=list.querySelectorAll('.user').length;
+  const total=num(sentinel.dataset.total),offset=list.querySelectorAll('[data-member]').length;
   if(offset>=total){sentinel.remove();return}
   sentinel.dataset.loading='1';sentinel.textContent=`正在加载 ${offset+1}–${Math.min(offset+50,total)}…`;
   const signature=`${userMode}|${userSearch}|${proOnly}|${userSort}|${pageEpoch}`;
   try{
-    const data=await request('admin-users',{mode:userMode,query:userSearch,proOnly,sort:'default',offset,limit:50});
-    if(signature!==`${userMode}|${userSearch}|${proOnly}|${userSort}|${pageEpoch}`||route!=='users')return;
+    const data=await request('admin-users',{compact:true,includeSummary:false,...directoryFilters(),sort:'default',offset,limit:50});
+    if(!sentinel.isConnected||signature!==`${userMode}|${userSearch}|${proOnly}|${userSort}|${pageEpoch}`)return;
     const users=data.users||[];
     sentinel.remove();
-    if(users.length)list.insertAdjacentHTML('beforeend',users.map((user,index)=>userCard(user,offset+index)).join(''));
+    if(users.length)list.insertAdjacentHTML('beforeend',users.map(directory.row).join(''));
     const loaded=offset+users.length,nextTotal=num(data.pagination?.total)||total;
     $('#userStatus').textContent=`共 ${nextTotal} 人 · 已加载 ${loaded}`;
     setupUserPagination(nextTotal);
@@ -180,15 +242,15 @@ async function loadMoreUsers(){
 }
 
 function setupUserPagination(total){
-  userPagingObserver?.disconnect();
+
   const list=$('#userList');if(!list)return;
-  const loaded=list.querySelectorAll('.user').length;
+  const loaded=list.querySelectorAll('[data-member]').length;
   $('#userLoadMoreSentinel')?.remove();
   if(!total||loaded>=total)return;
   const sentinel=document.createElement('div');
   sentinel.id='userLoadMoreSentinel';sentinel.className='status';sentinel.dataset.total=String(total);sentinel.innerHTML='<button class="btn secondary" type="button">继续加载更多用户</button>';
   sentinel.querySelector('button').onclick=loadMoreUsers;list.append(sentinel);
-  if('IntersectionObserver'in window){userPagingObserver=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))void loadMoreUsers()},{rootMargin:'700px 0px'});userPagingObserver.observe(sentinel)}
+
 }
 function hydrateLazyPreviews(root=document){if(previewObserver)previewObserver.disconnect();const imgs=[...root.querySelectorAll('img[data-src]')];if(!imgs.length)return;if(!('IntersectionObserver'in window)){imgs.forEach(img=>{img.src=img.dataset.src;delete img.dataset.src});return}previewObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;const img=entry.target;img.src=img.dataset.src;delete img.dataset.src;previewObserver.unobserve(img)}},{rootMargin:'280px 0px'});imgs.forEach(img=>previewObserver.observe(img))}
 const previewMarkup=(url,name='')=>url?`<img data-src="${esc(url)}" alt="${esc(name)}" loading="lazy" decoding="async">`:'无动态预览';
