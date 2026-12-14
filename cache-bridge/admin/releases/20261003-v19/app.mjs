@@ -3,7 +3,7 @@ let directory, requestedMember;
 document.addEventListener('keydown', e=>{
   if(e.key==='Escape' && directory && !proDialogState && !e.target.closest('#proSubscriptionDialog'))directory?.close();
 });
-import { renderReferrals } from "./referrals.mjs?v=20261213-referral-details";
+import { renderReferrals } from "./invite-board.mjs?v=20261214";
 import { renderFeedbackInbox } from './feedback-inline.mjs?v=20261119-feedback-badge';
 import { renderProBenefits } from './pro-benefits.mjs?v=20261019-configurable-days';
 import { renderFeaturePermissions } from './feature-permissions.mjs?v=20261213-bone';
@@ -74,7 +74,7 @@ function shell(){app.innerHTML=`<div class="shell"><aside class="side"><div clas
 function render(){directory=null;$('#page').classList.remove('profile-open');userSearch='';proDialogState=null;pageEpoch++;if(previewObserver)previewObserver.disconnect();document.querySelectorAll('[data-route]').forEach(b=>b.classList.toggle('active',b.dataset.route===route));if(route==='users'||route==='search')usersPage();else if(route==='materials')materialsPage();else if(route==='referrals'){
   const epoch=pageEpoch;
   void renderReferrals({
-    root:$('#page'), request, isCurrent:()=>pageEpoch===epoch&&route==='referrals',
+    root:$('#page'), request, adminRpc, esc, bj, avatarMarkup, isCurrent:()=>pageEpoch===epoch&&route==='referrals',
     openUser:id=>{requestedMember=id;route='search';render();}
   });
 }else if(route==='benefits'){const epoch=pageEpoch;renderProBenefits({root:$('#page'),request,toast,isCurrent:()=>pageEpoch===epoch&&route==='benefits'});}else if(route==='permissions'){const epoch=pageEpoch;renderFeaturePermissions({root:$('#page'),request,toast,isCurrent:()=>pageEpoch===epoch&&route==='permissions'});}else feedbackPage()}
