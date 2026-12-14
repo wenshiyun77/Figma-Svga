@@ -1,3 +1,4 @@
+import {memberNumber} from './user-profile.mjs?v=20261215-number';
 import {renderReferrals as renderSettings} from './referrals.mjs?v=20261213-referral-details';
 
 const money = cents => '¥' + (Number(cents || 0)/100).toFixed(2).replace(/\.00$/, '');
@@ -35,7 +36,7 @@ export async function renderReferrals(ctx) {
   let busy=false,loaded=0,trigger,revision=0,settingsReady=false;
   const users=new Map(),details=new Map();
   const name=u=>esc(u.displayName||'未命名用户');
-  const identity=u=>`<span class="invite-person">${avatarMarkup(u)}<span><strong>${name(u)}</strong><small>#${String(Number(u.userNumber)||0).padStart(6,'0')}</small></span></span>`;
+  const identity=u=>`<span class="invite-person">${avatarMarkup(u)}<span><strong>${name(u)}</strong><small>${memberNumber(u.userNumber)}</small></span></span>`;
   const row=u=>`<button class="invite-entry" data-inviter="${esc(u.figmaUserId)}" aria-controls="invite-detail">
     <span class="invite-place" data-place="${Number(u.rank)}">${count(u.rank)}</span>
     ${identity(u)}<b>${count(u.count)} 人</b><span>${money(u.discount)}</span>

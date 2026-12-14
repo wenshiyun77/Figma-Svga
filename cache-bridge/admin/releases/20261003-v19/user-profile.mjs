@@ -5,6 +5,8 @@ const badge = plan => plan === 'permanent'
   ? '<span class="member-gold proBtn" data-on="1" data-label="永久">永久</span>'
   : ['trial','monthly'].includes(plan) ? '<span class="member-violet">'+plans[plan]+'</span>' : '';
 
+export const memberNumber = value => `<span class="member-number">${String(Number(value)||0).padStart(5,'0')}</span>`;
+
 export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast}) {
   const drawer = document.createElement('aside');
   drawer.className = 'profile-panel';
@@ -15,8 +17,7 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
   let selected = null, tab = '概览', revision = 0, trigger;
   const list = root.querySelector('#userList');
   const portrait = u => '<span class="member-photo">'+avatarMarkup(u)+(u.isOnline?'<i role="img" aria-label="在线"></i>':'')+'</span>';
-  const number = u => '#'+String(Number(u.userNumber)||0).padStart(6,'0');
-  const nameLine = u => `<span class="member-name"><span class="member-number">${number(u)}</span><strong>${esc(u.displayName || '未命名用户')}</strong><span class="member-plan">${badge(u.subscription?.plan)}</span></span>`;
+  const nameLine = u => `<span class="member-name">${memberNumber(u.userNumber)}<strong>${esc(u.displayName || '未命名用户')}</strong><span class="member-plan">${badge(u.subscription?.plan)}</span></span>`;
   function row(u) {
     users.set(u.figmaUserId,u);
     return `<button type="button" class="member-row" data-member="${esc(u.figmaUserId)}">
@@ -43,7 +44,7 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
       // Compact rankings omit subscriptions. Fetch only this user's directory record.
       if(!(ranked.get(id)>Date.now())){
         const result=await request('admin-users',{compact:true,includeSummary:false,mode:'history',
-          query:user.userNumber?number(user):id,offset:0,limit:1});
+          query:user.userNumber?'#'+user.userNumber:id,offset:0,limit:1});
         if(ticket!==revision || !button.isConnected)return;
         const record=result.users.find(u=>u.figmaUserId===id);
         if(!record)throw Error('未找到该用户，请刷新排名后重试');

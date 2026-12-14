@@ -1,9 +1,9 @@
-import {userDirectory} from './user-profile.mjs?v=20261213-profile';
+import {userDirectory,memberNumber} from './user-profile.mjs?v=20261215-number';
 let directory, requestedMember;
 document.addEventListener('keydown', e=>{
   if(e.key==='Escape' && directory && !proDialogState && !e.target.closest('#proSubscriptionDialog'))directory?.close();
 });
-import { renderReferrals } from "./invite-board.mjs?v=20261214";
+import { renderReferrals } from "./invite-board.mjs?v=20261215-number";
 import { renderFeedbackInbox } from './feedback-inline.mjs?v=20261119-feedback-badge';
 import { renderProBenefits } from './pro-benefits.mjs?v=20261019-configurable-days';
 import { renderFeaturePermissions } from './feature-permissions.mjs?v=20261213-bone';
@@ -87,15 +87,15 @@ function openProSubscriptionDialog(button){const card=button.closest('.profile-p
 function closeProSubscriptionDialog(saved=false){if(saved!==true&&$('#proSubscriptionConfirm').disabled)return;const state=proDialogState;$('#proSubscriptionDialog').hidden=true;proDialogState=null;state?.trigger?.focus()}
 async function submitProSubscription(){if(!proDialogState||$('#proSubscriptionConfirm').disabled)return;const {figmaUserId,plan,card}=proDialogState,months=plan==='trial'?1:plan==='monthly'?proDialogMonths:1,confirmBtn=$('#proSubscriptionConfirm');try{confirmBtn.disabled=true;confirmBtn.textContent='保存中…';const result=await request('admin-user-feature',{figmaUserId,feature:'lighting',plan:plan==='cancel'?'none':plan,months,confirmCancel:plan==='cancel'});if(!card.isConnected)return;
 directory.update(figmaUserId,result.subscription);closeProSubscriptionDialog(true);toast(plan==='cancel'?'已取消 PRO 权限':plan==='trial'?'已增加 3 天试用 PRO':plan==='monthly'?`已增加 ${months} 个月包月 PRO`:'已开通永久 PRO');if(plan==='cancel' && route==='users' && proOnly)void loadUsers()}catch(err){toast(err.message,true);renderProSubscriptionDialog()}finally{if(confirmBtn)confirmBtn.disabled=false}}
-function directoryFilters(){
-  return route==='search' ? {mode:'history',query:userSearch,proOnly:false} : {mode:userMode,query:'',proOnly};
+function directoryFilters(exactId=false){
+  return route==='search' ? {mode:'history',query:/^\d{5}$/.test(userSearch)&&!exactId?'#'+userSearch:userSearch,proOnly:false} : {mode:userMode,query:'',proOnly};
 }
 async function usersPage(){
   const p=$('#page');
   const search=route==='search';
   const heading=search ? `<div class="head"><h1>搜索用户</h1></div>
     <form class="directory-search" id="userSearch" role="search">
-      <input type="search" name="q" aria-label="搜索用户" placeholder="输入昵称、Figma ID 或 #编号" maxlength="256" autocomplete="off" required>
+      <input type="search" name="q" aria-label="搜索用户" placeholder="输入昵称、Figma ID 或五位编号" maxlength="256" autocomplete="off" required>
       <button class="btn" type="submit">搜索</button>
     </form>` : `<div class="head"><div><h1>用户数据</h1><div class="muted">北京时间统计 · 在线为最近7分钟有活动</div></div><button class="btn secondary" id="reloadUsers">刷新</button></div><div class="grid5" id="summary"></div><div class="toolbar"><div class="tabs"><button data-mode="online">在线</button><button data-mode="daily">当日</button><button data-mode="history">历史</button><button data-mode="pro">PRO</button><button data-mode="statistics">统计排名</button></div></div>`;
   p.innerHTML=`${heading}<div class="status" id="userStatus">加载中…</div><div class="list" id="userList"></div><section id="statisticsPanel" hidden></section><div class="proDialogBackdrop" id="proSubscriptionDialog" hidden><section class="proDialog" role="dialog" aria-modal="true" aria-labelledby="proSubscriptionTitle"><h2 id="proSubscriptionTitle">开通包月PRO</h2><p class="muted" id="proSubscriptionCopy"></p><div class="proMonthStepper" id="proMonthStepper" aria-label="增加月份"><button class="btn secondary" id="proMonthDecrement" type="button">−</button><strong id="proMonthCount">1</strong><button class="btn secondary" id="proMonthIncrement" type="button">+</button></div><div class="proDialogActions"><button class="btn secondary proDialogCancelBtn" id="proSubscriptionCancel" type="button" hidden>取消 PRO</button><button class="btn secondary" id="proSubscriptionClose" type="button">关闭</button><button class="btn" id="proSubscriptionConfirm" type="button">确认开通</button></div></section></div>`;directory=userDirectory({root:p,request,esc,bj,avatarMarkup,openPlan:openProSubscriptionDialog,toast});
@@ -140,7 +140,7 @@ async function loadUsers(force=false){
   $('#userList').replaceChildren();
   const includeSummary=route==='users' && (force||!$('#summary').childElementCount);
   try{
-    const d=await request('admin-users',{compact:true,includeSummary,...directoryFilters(),sort:'default',offset:0,limit:50});
+    const d=await request('admin-users',{compact:true,includeSummary,...directoryFilters(!!pending),sort:'default',offset:0,limit:50});
     if(seq!==usersLoadSeq||epoch!==pageEpoch)return;
     if(includeSummary && d.summary){
       const s=d.summary;
@@ -163,7 +163,7 @@ let statisticsCommitted={sort:'exports',direction:'desc',query:''};
 function statisticsCell(u,column){
   const value=u[column.field];
   if(column.type==='user')return `<button type="button" class="rank-member" data-rank-member="${esc(u.figmaUserId)}">${avatarMarkup(u)}<span><strong>${esc(value||'未命名用户')}</strong><small>${esc((u.lastLoginAt||u.lastOpenedAt)?bj(u.lastLoginAt||u.lastOpenedAt):'—')}</small></span></button>`;
-  if(column.key==='number')return '#'+String(num(value)).padStart(6,'0');
+  if(column.key==='number')return memberNumber(value);
   return num(value).toLocaleString('zh-CN');
 }
 function statisticsRow(u){return `<tr><td>${num(u.statisticRank).toLocaleString('zh-CN')}</td>${STATISTICS_COLUMNS.map(c=>`<td>${statisticsCell(u,c)}</td>`).join('')}</tr>`;}

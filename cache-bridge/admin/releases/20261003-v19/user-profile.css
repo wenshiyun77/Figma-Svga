@@ -73,7 +73,12 @@
   .nav [data-route="search"] {justify-content:center;gap:4px}
 }
 
-.member-number {flex:none;font-size:.88em;color:#b4a5ec;font-variant-numeric:tabular-nums}
+.member-number {
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  padding:3px 6px;border-radius:3px;background:#292b35;color:#9799a9;
+  font-size:12px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:.04em;
+}
+.profile-id .member-number {font-size:13px;padding:4px 7px}
 .member-label small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .profile-panel .profile-id button[data-copy] {display:inline-flex;align-items:center;gap:7px;padding:3px 5px;margin:-3px -5px;border-radius:5px;overflow-wrap:anywhere}
 .profile-id [data-copy] svg {flex:none;color:#c3b3ff}
