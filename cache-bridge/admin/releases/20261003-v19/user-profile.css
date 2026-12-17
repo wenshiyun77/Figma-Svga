@@ -94,3 +94,10 @@
 .profile-usage tbody th {font-weight:400;color:#bcbfce}
 .profile-usage .usage-total :is(th,td) {background:#a78bfa10;color:#d1c2ff;font-weight:600}
 @media(max-width:440px){.profile-id{font-size:16px}.profile-content{padding-inline:12px}.profile-usage :is(th,td){padding-inline:4px;font-size:12px}}
+
+.member-newcomer {
+  box-sizing:border-box;display:inline-flex;align-items:center;flex:none;white-space:nowrap;
+  height:16px;padding:0 5px;border:1px solid #42c77a80;border-radius:4px;
+  background:#18422e;color:#b1f5ca;font-size:10px;font-weight:600;line-height:1;
+}
+.profile-id .member-newcomer {height:22px;padding:0 7px;font-size:12px}

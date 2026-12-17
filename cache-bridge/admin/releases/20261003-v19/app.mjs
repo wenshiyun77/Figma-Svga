@@ -1,4 +1,4 @@
-import {userDirectory,memberNumber} from './user-profile.mjs?v=20261215-number';
+import {userDirectory,memberNumber} from './user-profile.mjs?v=20261217-newcomer';
 let directory, requestedMember;
 document.addEventListener('keydown', e=>{
   if(e.key==='Escape' && directory && !proDialogState && !e.target.closest('#proSubscriptionDialog'))directory?.close();

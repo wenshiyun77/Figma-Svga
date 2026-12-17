@@ -5,6 +5,33 @@ const badge = plan => plan === 'permanent'
   ? '<span class="member-gold proBtn" data-on="1" data-label="永久">永久</span>'
   : ['trial','monthly'].includes(plan) ? '<span class="member-violet">'+plans[plan]+'</span>' : '';
 
+// Match the fixed newcomer PRO grant in 20261010130841_fix_three_day_pro_trials.sql.
+const newcomerTrialMs = 3 * 24 * 60 * 60 * 1000;
+let nextNewcomerExpiry = Infinity, newcomerTimer;
+
+function scheduleNewcomerExpiry(until) {
+  if (until >= nextNewcomerExpiry) return;
+  clearTimeout(newcomerTimer);
+  nextNewcomerExpiry = until;
+  newcomerTimer = setTimeout(() => {
+    nextNewcomerExpiry = Infinity;
+    const now = Date.now();
+    for (const tag of document.querySelectorAll('[data-newcomer-until]')) {
+      const expires = Number(tag.dataset.newcomerUntil);
+      if (!Number.isFinite(expires) || expires <= now) tag.remove();
+      else scheduleNewcomerExpiry(expires);
+    }
+  }, Math.max(0, until - Date.now()));
+}
+
+function newcomerBadge(firstSeenAt) {
+  const started = Date.parse(firstSeenAt ?? '');
+  const now = Date.now(), until = started + newcomerTrialMs;
+  if (!Number.isFinite(started) || now < started || now >= until) return '';
+  scheduleNewcomerExpiry(until);
+  return `<span class="member-newcomer" data-newcomer-until="${until}">新人</span>`;
+}
+
 export const memberNumber = value => `<span class="member-number">${String(Number(value)||0).padStart(5,'0')}</span>`;
 
 export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast}) {
@@ -17,7 +44,7 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
   let selected = null, tab = '概览', revision = 0, trigger;
   const list = root.querySelector('#userList');
   const portrait = u => '<span class="member-photo">'+avatarMarkup(u)+(u.isOnline?'<i role="img" aria-label="在线"></i>':'')+'</span>';
-  const nameLine = u => `<span class="member-name">${memberNumber(u.userNumber)}<strong>${esc(u.displayName || '未命名用户')}</strong><span class="member-plan">${badge(u.subscription?.plan)}</span></span>`;
+  const nameLine = u => `<span class="member-name">${memberNumber(u.userNumber)}<strong>${esc(u.displayName || '未命名用户')}</strong>${newcomerBadge(u.firstSeenAt)}<span class="member-plan">${badge(u.subscription?.plan)}</span></span>`;
   function row(u) {
     users.set(u.figmaUserId,u);
     return `<button type="button" class="member-row" data-member="${esc(u.figmaUserId)}">
