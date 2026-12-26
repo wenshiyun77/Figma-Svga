@@ -1,6 +1,5 @@
 const plans = {trial:'试用', monthly:'包月', permanent:'永久'};
 const metrics = ['Figma 导入','序列帧导入','SVGA','WebP','GIF','Lottie','WebM','PAG'];
-const money = cents => '¥' + (Number(cents || 0) / 100).toFixed(2);
 const badge = plan => plan === 'permanent'
   ? '<span class="member-gold proBtn" data-on="1" data-label="永久">永久</span>'
   : ['trial','monthly'].includes(plan) ? '<span class="member-violet">'+plans[plan]+'</span>' : '';
@@ -102,7 +101,7 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
     drawer.innerHTML = `<header><span>用户主页</span><button data-close aria-label="关闭用户主页">×</button></header>
       <section class="profile-id">${portrait(u)}<div>${nameLine(u)}
       <small><button type="button" data-copy title="复制 Figma ID" aria-label="复制 Figma ID ${id}">${id}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg></button>${u.isAdmin?' · 管理员':''}</small></div></section>
-      <nav>${['概览','使用数据','邀请记录'].map(t=>`<button data-tab="${t}" aria-pressed="${tab===t}">${t}</button>`).join('')}</nav>
+      <nav>${['概览','使用数据'].map(t=>`<button data-tab="${t}" aria-pressed="${tab===t}">${t}</button>`).join('')}</nav>
       <div class="profile-content"></div>`;
     const pane = drawer.querySelector('.profile-content');
     const ticket = ++revision;
@@ -116,12 +115,11 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
         <div class="proButtons">${Object.entries(plans).map(([k,v])=>`<button class="btn secondary proBtn ${k}ProBtn" data-id="${id}" data-plan="${k}" data-on="${s.plan===k?1:0}" data-label="${v} PRO">${v} PRO</button>`).join('')}</div></section>`;
       return;
     }
-    const usage = tab === '使用数据';
+    if(tab !== '使用数据')return;
     const key = u.figmaUserId+':'+tab;
     let task = cache.get(key);
     if(!task || task.expires <= Date.now()) {
-      task = {expires:Infinity,promise:request(usage?'admin-profile-usage':'admin-referral-lookup',
-        {figmaUserId:u.figmaUserId,...(usage?{}:{discountOnly:true,shortCodes:true})})};
+      task = {expires:Infinity,promise:request('admin-profile-usage',{figmaUserId:u.figmaUserId})};
       cache.set(key,task);
       if(cache.size>60) cache.delete(cache.keys().next().value);
     }
@@ -129,7 +127,6 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
     task.promise.then(data=>{
       if(task.expires===Infinity) task.expires=Date.now()+60000;
       if(ticket!==revision || !drawer.isConnected) return;
-      if(usage) {
         const periods=[data.today||[],data.week||[],data.lifetime||[]];
         const line=(label,read,summary=false)=>`<tr class="${summary?'usage-total':''}"><th scope="row">${label}</th>${periods.map(values=>`<td>${read(values).toLocaleString('zh-CN')}</td>`).join('')}</tr>`;
         const rows=metrics.map((name,i)=>line(name,values=>Number(values[i]||0)));
@@ -137,13 +134,6 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
           <thead><tr><th scope="col">使用项目</th><th scope="col">今日</th><th scope="col">近7天</th><th scope="col">累计</th></tr></thead>
           <tbody>${line('导入合计',v=>Number(v[0]||0)+Number(v[1]||0),true)}${rows.slice(0,2).join('')}</tbody>
           <tbody>${line('导出合计',v=>v.slice(2,metrics.length).reduce((n,x)=>n+Number(x||0),0),true)}${rows.slice(2).join('')}</tbody></table>`;
-      } else {
-        const earned = data.slots.filter(x=>x.status==='earned');
-        const sum = data.earnedDiscount ?? Math.min(10000,earned.reduce((n,x)=>n+x.amount,0));
-        pane.innerHTML = `<div class="profile-credit">累计获得 ${money(sum)}<small>${data.permanent?'已开通永久 PRO':'当前可抵扣 '+money(data.discount)}</small></div>
-          <dl><dt>邀请码</dt><dd>${esc(data.code?.length===6?data.code:'—')}</dd><dt>邀请人</dt><dd>${esc(data.inviter?.name || (data.bound?'已绑定':'未绑定'))}</dd></dl>
-          <h3>成功邀请 · ${earned.length} / 10</h3><dl>${earned.map(x=>`<dt>${esc(x.name||'未命名用户')}<small>${bj(x.qualifiedAt)}</small></dt><dd>${money(x.amount)}</dd>`).join('')}</dl>`;
-      }
     }).catch(error=>{
       if(cache.get(key)===task) cache.delete(key);
       if(ticket===revision) pane.innerHTML='<p>'+esc(error.message)+'</p><button class="btn secondary" data-retry>重试</button>';
@@ -165,7 +155,6 @@ export function userDirectory({root,request,esc,bj,avatarMarkup,openPlan,toast})
   },update(id,subscription){
     const u=users.get(id);
     if(!u)return;
-    cache.delete(id+':邀请记录');
     const wasPro=!!plans[u.subscription?.plan];
     u.subscription=subscription;
     const count=root.querySelector('[data-pro-count]');
