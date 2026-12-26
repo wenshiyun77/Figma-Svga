@@ -1,9 +1,9 @@
-import {userDirectory,memberNumber} from './user-profile.mjs?v=20261217-newcomer';
+import {userDirectory,memberNumber} from './user-profile.mjs?v=20261226-decoration';
 let directory, requestedMember;
 document.addEventListener('keydown', e=>{
   if(e.key==='Escape' && directory && !proDialogState && !e.target.closest('#proSubscriptionDialog'))directory?.close();
 });
-import { renderReferrals } from "./invite-board.mjs?v=20261215-number";
+import { renderDecoration } from "./decoration.mjs?v=1";
 import { renderFeedbackInbox } from './feedback-inline.mjs?v=20261119-feedback-badge';
 import { renderProBenefits } from './pro-benefits.mjs?v=20261019-configurable-days';
 import { renderFeaturePermissions } from './feature-permissions.mjs?v=20261213-bone';
@@ -16,7 +16,7 @@ const KEY='sb_publishable_SnT1-Gwl82d_P0HCIfS6Tw_2m8Azxd6';
 const FN=BASE+'/functions/v1/plugin-control';
 const STORE='svga-admin-auth-v1';
 const ADMIN_USER={figmaUserId:'1252421179015815869',displayName:'Admin',photoUrl:null,sessionId:0,pluginVersion:'web-admin-v2'};
-let token='',refreshToken='',expiresAt=0,route=location.hash==='#referrals'?'referrals':'users',userMode='online',userSort='default',userSearch='',proOnly=false,official=null,personal=null,displacements=null,materialTab='official',backfillBusy=false,usersLoadSeq=0,pageEpoch=0,previewObserver=null;
+let token='',refreshToken='',expiresAt=0,route=location.hash==='#decoration'?'decoration':'users',userMode='online',userSort='default',userSearch='',proOnly=false,official=null,personal=null,displacements=null,materialTab='official',backfillBusy=false,usersLoadSeq=0,pageEpoch=0,previewObserver=null;
 let selectedCategory='all',categoryEditMode=false,officialLoading=false,uploading=false,proDialogState=null,proDialogMonths=1;
 const uploadQueue=[];
 const $=s=>document.querySelector(s),app=$('#app'),num=v=>Number(v||0);
@@ -70,12 +70,11 @@ async function refreshFeedbackBadge() {
     // Preserve the last known count until the next refresh.
   }
 }
-function shell(){app.innerHTML=`<div class="shell"><aside class="side"><div class="side-brand"><span class="side-logo">S</span><div><strong>SVGA 编辑器</strong><small>管理后台</small></div></div><nav class="nav"><button data-route="search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索</button><button data-route="users">用户数据</button><button data-route="materials">素材管理</button><button data-route="feedback">用户反馈<span id="feedbackBadge" class="feedback-badge" aria-live="polite" hidden></span></button><button data-route="referrals">邀请活动</button><button data-route="benefits">PRO 福利</button><button data-route="permissions">权限管理</button></nav><button class="btn secondary logout" id="logout">退出登录</button></aside><main class="main" id="page"></main></div>`;document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{if(route==='search'&&b.dataset.route==='search'){directory.close(false);$('#userSearch input').select();return}route=b.dataset.route;if(route==='feedback')markFeedbackSeen();render()});$('#logout').onclick=()=>{directory=null;statisticsUsers=[];saveSession(null);loginView()};void refreshFeedbackBadge();render()}
-function render(){directory=null;$('#page').classList.remove('profile-open');userSearch='';proDialogState=null;pageEpoch++;if(previewObserver)previewObserver.disconnect();document.querySelectorAll('[data-route]').forEach(b=>b.classList.toggle('active',b.dataset.route===route));if(route==='users'||route==='search')usersPage();else if(route==='materials')materialsPage();else if(route==='referrals'){
+function shell(){app.innerHTML=`<div class="shell"><aside class="side"><div class="side-brand"><span class="side-logo">S</span><div><strong>SVGA 编辑器</strong><small>管理后台</small></div></div><nav class="nav"><button data-route="search"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索</button><button data-route="users">用户数据</button><button data-route="materials">素材管理</button><button data-route="feedback">用户反馈<span id="feedbackBadge" class="feedback-badge" aria-live="polite" hidden></span></button><button data-route="decoration">头像装饰</button><button data-route="benefits">PRO 福利</button><button data-route="permissions">权限管理</button></nav><button class="btn secondary logout" id="logout">退出登录</button></aside><main class="main" id="page"></main></div>`;document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{if(route==='search'&&b.dataset.route==='search'){directory.close(false);$('#userSearch input').select();return}route=b.dataset.route;if(route==='feedback')markFeedbackSeen();render()});$('#logout').onclick=()=>{directory=null;statisticsUsers=[];saveSession(null);loginView()};void refreshFeedbackBadge();render()}
+function render(){directory=null;$('#page').classList.remove('profile-open');userSearch='';proDialogState=null;pageEpoch++;if(previewObserver)previewObserver.disconnect();document.querySelectorAll('[data-route]').forEach(b=>b.classList.toggle('active',b.dataset.route===route));if(route==='users'||route==='search')usersPage();else if(route==='materials')materialsPage();else if(route==='decoration'){
   const epoch=pageEpoch;
-  void renderReferrals({
-    root:$('#page'), request, adminRpc, esc, bj, avatarMarkup, isCurrent:()=>pageEpoch===epoch&&route==='referrals',
-    openUser:id=>{requestedMember=id;route='search';render();}
+  void renderDecoration({
+    root:$('#page'), request, isCurrent:()=>pageEpoch===epoch&&route==='decoration'
   });
 }else if(route==='benefits'){const epoch=pageEpoch;renderProBenefits({root:$('#page'),request,toast,isCurrent:()=>pageEpoch===epoch&&route==='benefits'});}else if(route==='permissions'){const epoch=pageEpoch;renderFeaturePermissions({root:$('#page'),request,toast,isCurrent:()=>pageEpoch===epoch&&route==='permissions'});}else feedbackPage()}
 function avatarMarkup(u){if(u.photoUrl)return`<span class="avatar"><img src="${esc(u.photoUrl)}" alt="" loading="lazy" decoding="async"></span>`;return`<span class="avatar">${esc((u.displayName||'?').trim().slice(0,1).toUpperCase()||'?')}</span>`}
